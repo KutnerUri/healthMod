@@ -1,0 +1,12 @@
+---
+// GoatCounter analytics; off unless PUBLIC_GOATCOUNTER_CODE is set in .env / CI vars.
+const code = import.meta.env.PUBLIC_GOATCOUNTER_CODE;
+---
+{code && (
+  <script
+    is:inline
+    data-goatcounter={`https://${code}.goatcounter.com/count`}
+    async
+    src="//gc.zgo.at/count.js"
+  ></script>
+)}

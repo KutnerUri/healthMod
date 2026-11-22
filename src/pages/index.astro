@@ -1,0 +1,201 @@
+---
+import Analytics from '../components/Analytics.astro';
+const base = import.meta.env.BASE_URL;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sugar Sim</title>
+    <meta name="description" content="Watch what your body does with sugar: eat, move, fast, and see blood sugar, insulin, glycogen and fat respond." />
+    <link rel="icon" type="image/svg+xml" href={`${base.replace(/\/$/, '')}/favicon.svg`} />
+    <Analytics />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Sugar Sim</h1>
+        <div id="clock" class="clock"></div>
+      </header>
+
+      <section class="readouts">
+        <div class="bg">
+          <span class="label">Blood sugar</span>
+          <span class="big"><span id="bg">—</span><small>mg/dL</small></span>
+          <span id="bg-tag" class="tag"></span>
+        </div>
+        <div class="mini insulin"><span class="label">Insulin</span><span id="ins" class="num">—</span><small>µU/mL</small></div>
+        <div class="mini ketone"><span class="label">Ketones</span><span id="ket" class="num">—</span><small>mmol/L</small></div>
+      </section>
+
+      <section id="diagram" class="card diagram-wrap"></section>
+      <p id="caption" class="caption" aria-live="polite"></p>
+
+      <section id="chart" class="card chart-wrap"></section>
+      <div class="legend">
+        <span class="k sugar">sugar</span><span class="k insulin">insulin</span><span class="k ketone">ketones</span><span class="k fat">fat</span>
+      </div>
+
+      <section class="controls">
+        <h2>Eat</h2>
+        <div id="foods" class="grid foods"></div>
+
+        <h2>Move</h2>
+        <div id="moves" class="seg moves"></div>
+
+        <h2>Time</h2>
+        <div class="row">
+          <div id="speeds" class="seg"></div>
+          <div id="skips" class="seg"></div>
+        </div>
+
+        <h2>Body</h2>
+        <div class="row">
+          <div id="profiles" class="seg"></div>
+          <div id="inject"></div>
+        </div>
+        <label class="slider">
+          <span>Muscle mass</span>
+          <input id="muscle" type="range" min="18" max="40" step="1" value="28" />
+          <span id="muscle-val"></span>
+        </label>
+        <div class="foot">
+          <span id="kcal"></span>
+          <button id="reset" type="button" class="ghost">Reset</button>
+        </div>
+      </section>
+      <p class="disclaimer">A simplified model for intuition, not medical advice.</p>
+    </main>
+
+    <script>
+      import { start } from '../ui/app';
+      start();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --bg: #fbf7f1;
+    --card: #ffffff;
+    --ink: #1d1b19;
+    --muted: #8a8279;
+    --line: #e8e1d7;
+    --grid: rgba(0, 0, 0, 0.05);
+    --sugar: #e8930c;
+    --fat: #b8a37a;
+    --ketone: #8b5cf6;
+    --insulin: #0ea5a0;
+    --insulin-soft: rgba(14, 165, 160, 0.16);
+    --muscle: #e0574f;
+    --band: rgba(34, 160, 90, 0.09);
+    --ok: #1f9d5a;
+    --warn: #d9822b;
+    --danger: #d64545;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121113;
+      --card: #1c1b1e;
+      --ink: #f2eee8;
+      --muted: #9a938b;
+      --line: #2e2c31;
+      --grid: rgba(255, 255, 255, 0.05);
+      --sugar: #f5a524;
+      --fat: #efe6cf;
+      --ketone: #a78bfa;
+      --insulin: #2dd4bf;
+      --insulin-soft: rgba(45, 212, 191, 0.16);
+      --band: rgba(60, 200, 120, 0.09);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font: 15px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 460px; margin: 0 auto; padding: 14px 16px 40px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+  .clock { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; }
+  body.skipping .clock { color: var(--insulin); }
+
+  .readouts { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 10px; margin: 12px 0 10px; align-items: end; }
+  .readouts .label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .big { font-size: 44px; font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--sugar); line-height: 1; }
+  .big small, .mini small { font-size: 11px; color: var(--muted); font-weight: 500; margin-left: 4px; letter-spacing: 0; }
+  .mini .num { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .mini.insulin .num { color: var(--insulin); }
+  .mini.ketone .num { color: var(--ketone); }
+  .tag { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .tag.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .tag.high { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .tag.danger, .tag.low { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  .diagram-wrap { padding: 4px; }
+  .diagram { display: block; width: 100%; height: auto; }
+  .caption { min-height: 2.8em; margin: 8px 2px 10px; font-size: 14px; color: var(--ink); text-align: center; }
+
+  .chart-wrap { position: relative; height: 150px; padding: 0; }
+  .chart { width: 100%; height: 100%; display: block; }
+  .legend { display: flex; justify-content: center; gap: 14px; font-size: 11px; color: var(--muted); margin: 6px 0 0; }
+  .legend .k.fat::before { background: var(--fat); }
+  .legend .k::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .legend .sugar::before { background: var(--sugar); }
+  .legend .insulin::before { background: var(--insulin); opacity: 0.5; }
+  .legend .ketone::before { background: var(--ketone); }
+
+  /* diagram */
+  .edge { fill: none; stroke: var(--line); stroke-width: 6; stroke-linecap: round; transition: stroke 0.4s; }
+  .edge-sugar.active { stroke: color-mix(in srgb, var(--sugar) 22%, var(--line)); }
+  .edge-fat.active { stroke: color-mix(in srgb, var(--fat) 30%, var(--line)); stroke-dasharray: 1 9; }
+  .edge-ketone.active { stroke: color-mix(in srgb, var(--ketone) 22%, var(--line)); }
+  .node .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; transition: stroke 0.3s; }
+  .node .gate { fill: none; stroke: var(--insulin); stroke-width: 3; opacity: 0; transition: opacity 0.4s; }
+  .node .box.working { stroke: var(--muscle); stroke-width: 2.5; }
+  .node .box.alarm { stroke: var(--danger); stroke-width: 2.5; }
+  .node-label { font-size: 12px; font-weight: 700; fill: var(--ink); }
+  .node-value { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .tank { fill: color-mix(in srgb, var(--sugar) 8%, transparent); stroke: var(--line); }
+  .tank-fill { fill: var(--sugar); opacity: 0.75; transition: y 0.2s, height 0.2s; }
+  .node-muscle .tank-fill { fill: color-mix(in srgb, var(--sugar) 70%, var(--muscle)); }
+  .blood-circle {
+    --sat: 0.2;
+    fill: color-mix(in srgb, var(--sugar) calc(var(--sat) * 60%), var(--card));
+    stroke: color-mix(in srgb, var(--danger) 50%, var(--line));
+    stroke-width: 2;
+    transition: fill 0.4s;
+  }
+  .blood-circle.high { stroke: var(--danger); stroke-width: 3; }
+  .blood-circle.low { stroke: var(--danger); stroke-dasharray: 4 4; }
+  .blood-value { font-size: 20px; font-weight: 750; fill: var(--ink); font-variant-numeric: tabular-nums; }
+  .insulin-dot { fill: var(--insulin); opacity: 0.12; transition: opacity 0.3s; }
+  .insulin-dot.on { opacity: 1; }
+
+  /* controls */
+  .controls h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 16px 0 6px; }
+  button {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; cursor: pointer;
+    transition: transform 0.08s, border-color 0.2s, background 0.2s;
+  }
+  button:active { transform: scale(0.96); }
+  button.on { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, var(--card)); font-weight: 600; }
+  button.pop { animation: pop 0.35s; }
+  @keyframes pop { 40% { transform: scale(1.08); border-color: var(--sugar); } }
+  .grid.foods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .foods button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; }
+  .emoji { font-size: 22px; line-height: 1.1; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .moves { display: grid; grid-template-columns: repeat(5, 1fr); }
+  .moves button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; font-size: 11px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
+  .slider { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .slider input { flex: 1; accent-color: var(--muscle); }
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 12px; color: var(--muted); }
+  button.ghost { background: transparent; }
+  .disclaimer { text-align: center; font-size: 11px; color: var(--muted); margin-top: 24px; }
+</style>
