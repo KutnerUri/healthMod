@@ -1,7 +1,7 @@
 // Standalone Dalla Man 2007 solver (RK4), salvaged from the earlier sugar-sim project.
 // Used only as a regression reference: the organ model must reproduce it.
 // Change from the original: gastric emptying constants a and c are computed from the dose
-// (5 / (2·D·(1−b)) and 5 / (2·D·d), Dalla Man 2006) instead of fixed numbers.
+// (5 / (2·D·(1-b)) and 5 / (2·D·d), Dalla Man 2006) instead of fixed numbers.
 // Dalla Man, Rizza and Cobelli (2007), Table I, normal subject.
 // https://doi.org/10.1109/TBME.2007.893506
 const glucose = { volumeDlKg: 1.88, k1: .065, k2: .079, renalRate: .0005, renalThresholdMgKg: 339 };
@@ -65,7 +65,7 @@ export function digestionRates({ solidMg, liquidMg, gutMg }: DigestivePools, mea
     appearance: gut.available * absorbed / referenceWeightKg };
 }
 
-// Eqs. 23–26.
+// Eqs. 23-26.
 export function secretionRates(glucoseMgDl: number, glucoseSlope: number, basalMgDl: number,
   portalPmolKg: number, delayedSecretion: number) {
   const released = secretion.portalTransfer * portalPmolKg;
@@ -75,7 +75,7 @@ export function secretionRates(glucoseMgDl: number, glucoseSlope: number, basalM
     delayedSecretion: secretion.delay * (staticTarget - delayedSecretion) };
 }
 
-// Eqs. 3–5.
+// Eqs. 3-5.
 export function insulinRates(plasmaPmolKg: number, liverPmolKg: number, secreted: number) {
   const extraction = insulin.m6 - insulin.m5 * secreted;
   const liverClearance = insulin.m1 * extraction / (1 - extraction) * liverPmolKg;
@@ -84,7 +84,7 @@ export function insulinRates(plasmaPmolKg: number, liverPmolKg: number, secreted
     plasmaInsulinPmolKg: liverToPlasma - plasmaOutflow * plasmaPmolKg };
 }
 
-// Eqs. 10–11.
+// Eqs. 10-11.
 export function productionRates(plasmaGlucoseMgKg: number, plasmaInsulinPmolL: number,
   firstInsulinDelay: number, secondInsulinDelay: number, portalPmolKg: number) {
   return {
@@ -95,7 +95,7 @@ export function productionRates(plasmaGlucoseMgKg: number, plasmaInsulinPmolL: n
   };
 }
 
-// Eqs. 14–19, with Kmx = 0 as fitted in the paper.
+// Eqs. 14-19, with Kmx = 0 as fitted in the paper.
 export function utilizationRates(tissueGlucoseMgKg: number, remoteInsulin: number, plasmaInsulinPmolL: number,
   basalInsulinPmolL: number) {
   const maximum = utilization.basalMaximum + utilization.insulinGain * remoteInsulin;

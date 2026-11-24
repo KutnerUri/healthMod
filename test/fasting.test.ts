@@ -53,7 +53,7 @@ describe('fasting', () => {
     ]);
   });
 
-  // Björkman & Eriksson 1985: a 2–3 day fast depletes liver glycogen with only a limited
+  // Björkman & Eriksson 1985: a 2-3 day fast depletes liver glycogen with only a limited
   // reduction of muscle glycogen. https://www.jci.org/articles/view/111982
   test('a 60 h fast empties the liver but not the muscles (Björkman 1985)', () => {
     expectWithin([
@@ -63,8 +63,8 @@ describe('fasting', () => {
   });
 
   // Textbook ranges (Cahill 1970 and later fasting physiology), not a single study:
-  // glucose settles around 3.5–4.4 mmol/L by day 2–3; fatty acids roughly double to ~1 mmol/L;
-  // ketones are ~0.1–0.5 mmol/L at 24 h and ~1–2.5 mmol/L at 60 h.
+  // glucose settles around 3.5-4.4 mmol/L by day 2-3; fatty acids roughly double to ~1 mmol/L;
+  // ketones are ~0.1-0.5 mmol/L at 24 h and ~1-2.5 mmol/L at 60 h.
   // Healthy people do not become hypoglycemic in a 3-day fast; glucose drifts down smoothly.
   test('glucose never dips below 60 mg/dL in a 72 h fast', () => {
     const body = new Body();
@@ -84,6 +84,27 @@ describe('fasting', () => {
       ['fatty acids @60 h mmol/L', r[60].s.fattyAcidsMmolPerL, 0.8, 1.8],
       ['ketones @24 h mmol/L', r[24].s.ketonesMmolPerL, 0.1, 0.6],
       ['ketones @60 h mmol/L', r[60].s.ketonesMmolPerL, 1, 2.5],
+    ]);
+  });
+
+  // Carlson, Snead & Campbell 1994, 6 men, 60 h fast, isotopes + indirect calorimetry:
+  // fat oxidation supplied ~75% of resting energy after 60 h; glucose oxidation fell ~85%.
+  // https://pubmed.ncbi.nlm.nih.gov/8017334/  (no spread in the abstract; bands are judgement)
+  // Calorimetry counts glucose made from amino acids as protein and from glycerol as fat,
+  // so the model's energyOrigin is compared, not the fuel the cells burned.
+  test('fuel by origin: fat ~75% after 60 h, carbohydrate mostly gone (Carlson 1994)', () => {
+    const body = new Body();
+    const hourAt = (h: number) => {
+      body.run((h - START_FAST_H) * 60 - body.minute - 60);
+      const d = body.run(60);
+      const all = total(d, (x) => x.energyOrigin.carbohydrateKcal + x.energyOrigin.fatKcal + x.energyOrigin.proteinKcal);
+      return { carb: total(d, (x) => x.energyOrigin.carbohydrateKcal) / all, fat: total(d, (x) => x.energyOrigin.fatKcal) / all };
+    };
+    const overnight = hourAt(13);
+    const late = hourAt(60);
+    expectWithin([
+      ['fat share of energy @60 h', late.fat, 0.65, 0.85],
+      ['drop in carbohydrate burned 12 to 60 h', 1 - late.carb / overnight.carb, 0.7, 1.05],
     ]);
   });
 });

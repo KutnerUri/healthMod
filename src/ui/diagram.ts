@@ -5,7 +5,7 @@
  * Pure view: reads a Sim, never changes it.
  */
 import type { Flows, Sim } from '../sim/store';
-import { stores } from '../body/params';
+import { basal, KCAL_PER_G_FAT, KCAL_PER_G_GLUCOSE, KCAL_PER_MMOL_KETONE, reference, stores } from '../body/params';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** below this rate (g/min equivalent) a flow is not drawn */
@@ -54,25 +54,44 @@ interface Flow {
   kind: Kind;
   forward: boolean; // true: along the route's drawing direction
   lane: number; // sideways offset, px
-  rate: (f: Flows) => number; // visual "amount per minute"
+  rate: (f: Flows) => number; // visual amount per minute, see `energy`
 }
 
+/**
+ * Molecules are drawn by energy, not by weight: one glucose hexagon stands for the same
+ * energy as one fat droplet or one ketone diamond. A gram of fat carries 2.5x the energy of a
+ * gram of glucose, so drawing grams would make fat look less important than it is.
+ * Units: kcal/min divided by 3.75, so glucose rates stay in g/min.
+ */
+const energy = {
+  glucose: (g: number) => g,
+  fat: (g: number) => (g * KCAL_PER_G_FAT) / KCAL_PER_G_GLUCOSE,
+  ketone: (mmol: number) => (mmol * KCAL_PER_MMOL_KETONE) / KCAL_PER_G_GLUCOSE,
+};
+
+/** Insulin is a signal, not a fuel: drawn relative to overnight secretion, invisible below it. */
+const insulinSignal = (f: Flows) => 0.02 * Math.max(0, f.pancreasToLiver / BASAL_SECRETION_PMOL_PER_MIN - 0.8) ** 2;
+const BASAL_SECRETION_PMOL_PER_MIN = basal.Sb * reference.weightKg;
+
+/** Fat tissue releases and re-stores at the same time; only the net movement is drawn. */
+const fatNet = (f: Flows) => f.fatReleased - f.fatStored;
+
 const FLOWS: Flow[] = [
-  { route: 'portal', kind: 'glucose', forward: true, lane: 0, rate: (f) => f.gutToLiver },
-  { route: 'pancreas', kind: 'insulin', forward: true, lane: 0, rate: (f) => f.pancreasToLiver / 400 },
-  { route: 'liver', kind: 'glucose', forward: true, lane: -5, rate: (f) => f.liverToBlood },
-  { route: 'liver', kind: 'ketone', forward: true, lane: 0, rate: (f) => f.ketonesMade / 4 },
-  { route: 'liver', kind: 'fat', forward: false, lane: 5, rate: (f) => f.fatToLiver },
-  { route: 'brain', kind: 'glucose', forward: true, lane: -4, rate: (f) => f.bloodToBrain },
-  { route: 'brain', kind: 'ketone', forward: true, lane: 4, rate: (f) => f.ketonesToBrain / 4 },
-  { route: 'muscle', kind: 'glucose', forward: true, lane: -5, rate: (f) => f.bloodToMuscle },
-  { route: 'muscle', kind: 'fat', forward: true, lane: 0, rate: (f) => f.fatToMuscle },
-  { route: 'muscle', kind: 'ketone', forward: true, lane: 5, rate: (f) => f.ketonesToMuscle / 4 },
-  { route: 'fat', kind: 'fat', forward: false, lane: -5, rate: (f) => f.fatReleased },
-  { route: 'fat', kind: 'fat', forward: true, lane: 0, rate: (f) => f.fatStored },
-  { route: 'fat', kind: 'glucose', forward: true, lane: 5, rate: (f) => f.bloodToFat },
-  { route: 'other', kind: 'glucose', forward: true, lane: 0, rate: (f) => f.bloodToOther },
-  { route: 'kidney', kind: 'glucose', forward: true, lane: 0, rate: (f) => f.bloodToUrine },
+  { route: 'portal', kind: 'glucose', forward: true, lane: 0, rate: (f) => energy.glucose(f.gutToLiver) },
+  { route: 'pancreas', kind: 'insulin', forward: true, lane: 0, rate: insulinSignal },
+  { route: 'liver', kind: 'glucose', forward: true, lane: -5, rate: (f) => energy.glucose(f.liverToBlood) },
+  { route: 'liver', kind: 'ketone', forward: true, lane: 0, rate: (f) => energy.ketone(f.ketonesMade) },
+  { route: 'liver', kind: 'fat', forward: false, lane: 5, rate: (f) => energy.fat(f.fatToLiver) },
+  { route: 'brain', kind: 'glucose', forward: true, lane: -4, rate: (f) => energy.glucose(f.bloodToBrain) },
+  { route: 'brain', kind: 'ketone', forward: true, lane: 4, rate: (f) => energy.ketone(f.ketonesToBrain) },
+  { route: 'muscle', kind: 'glucose', forward: true, lane: -5, rate: (f) => energy.glucose(f.bloodToMuscle) },
+  { route: 'muscle', kind: 'fat', forward: true, lane: 0, rate: (f) => energy.fat(f.fatToMuscle) },
+  { route: 'muscle', kind: 'ketone', forward: true, lane: 5, rate: (f) => energy.ketone(f.ketonesToMuscle) },
+  { route: 'fat', kind: 'fat', forward: false, lane: -3, rate: (f) => energy.fat(fatNet(f)) },
+  { route: 'fat', kind: 'fat', forward: true, lane: -3, rate: (f) => energy.fat(-fatNet(f)) },
+  { route: 'fat', kind: 'glucose', forward: true, lane: 5, rate: (f) => energy.glucose(f.bloodToFat) },
+  { route: 'other', kind: 'glucose', forward: true, lane: 0, rate: (f) => energy.glucose(f.bloodToOther) },
+  { route: 'kidney', kind: 'glucose', forward: true, lane: 0, rate: (f) => energy.glucose(f.bloodToUrine) },
 ];
 
 interface Particle {
@@ -236,7 +255,7 @@ export function mountDiagram(host: HTMLElement, sim: Sim) {
     values.get('gut')!.textContent = inGut > 0.5 ? `${Math.round(inGut)} g glucose` : 'empty';
     values.get('pancreas')!.textContent = `insulin ${insulinUU.toFixed(0)} µU/mL`;
     const fatDelta = s.fatG - stores.fatStartG;
-    values.get('fat')!.textContent = `${fatDelta >= 0 ? '+' : '−'}${Math.abs(fatDelta).toFixed(0)} g`;
+    values.get('fat')!.textContent = `${fatDelta >= 0 ? '+' : '-'}${Math.abs(fatDelta).toFixed(0)} g`;
     const ketoneShare = f.ketonesToBrain * 0.46 / Math.max(0.01, f.ketonesToBrain * 0.46 + f.bloodToBrain * 3.75);
     values.get('brain')!.textContent = ketoneShare > 0.03 ? `${Math.round(ketoneShare * 100)}% on ketones` : 'on glucose';
     values.get('other')!.textContent = `${(f.bloodToOther * 60).toFixed(0)} g/h glucose`;

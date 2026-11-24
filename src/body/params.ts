@@ -1,77 +1,113 @@
 /**
  * Parameters of the reference adult.
  *
- * Glucose–insulin dynamics: Dalla Man, Rizza & Cobelli (2007), "Meal simulation model of the
- * glucose-insulin system", Table I, normal subjects. https://doi.org/10.1109/TBME.2007.893506
- * The paper gives rates per kg of body weight; organs convert them with `weightKg`.
+ * Units: amounts are whole-body (mg, pmol, mmol, g) in organ state; Dalla Man's rates and
+ * pools are per kg of body weight and organs multiply by `weightKg`. Concentrations use the
+ * clinical units: glucose mg/dL, insulin pmol/L (shown as µU/mL), fatty acids and ketones mmol/L.
  *
- * Everything outside that paper (glycogen stores, fat, ketones, energy) is marked with its
- * source or flagged as an estimate.
+ * Everything outside Dalla Man (glycogen, fat, ketones, energy) names its source or is marked
+ * as an estimate.
  */
 
+/** The simulated person. */
 export const reference = {
-  weightKg: 78, // Dalla Man reference subject
-  /** resting energy expenditure, kcal/min (≈ 1750 kcal/day for 78 kg) */
+  /** body weight, kg (Dalla Man reference subject) */
+  weightKg: 78,
+  /** resting energy expenditure, kcal/min (~1750 kcal/day for 78 kg) */
   restingKcalPerMin: 1.21,
-  /** share of resting energy from protein oxidation (not modelled as a store) */
+  /** share of resting energy from protein oxidation (protein is not modelled as a store) */
   proteinEnergyShare: 0.15,
 };
 
-/** Dalla Man 2007, Table I (normal). Units per kg body weight. */
+/**
+ * Glucose-insulin model, per kg body weight. Dalla Man, Rizza & Cobelli 2007, Table I (normal),
+ * "Meal simulation model of the glucose-insulin system", https://doi.org/10.1109/TBME.2007.893506
+ */
 export const dallaMan = {
   // glucose kinetics
-  VG: 1.88, // dL/kg, glucose distribution volume (plasma + rapidly equilibrating tissues)
-  k1: 0.065, // 1/min, plasma → slow tissue pool
-  k2: 0.079, // 1/min, slow tissue pool → plasma
+  /** glucose distribution volume (plasma + fast-mixing tissues), dL/kg */
+  VG: 1.88,
+  /** plasma to tissue-fluid glucose transfer, 1/min */
+  k1: 0.065,
+  /** tissue-fluid to plasma glucose transfer, 1/min */
+  k2: 0.079,
   // insulin kinetics
-  VI: 0.05, // L/kg
-  m1: 0.19, // 1/min, liver → plasma
-  m2: 0.484, // 1/min, plasma → liver
-  m4: 0.194, // 1/min, peripheral degradation
-  m5: 0.0304, // min·kg/pmol, extraction falls with secretion
-  m6: 0.6471, // hepatic extraction at zero secretion
-  HEb: 0.6, // basal hepatic extraction
+  /** insulin distribution volume, L/kg */
+  VI: 0.05,
+  /** liver to plasma insulin transfer, 1/min */
+  m1: 0.19,
+  /** plasma to liver insulin transfer, 1/min */
+  m2: 0.484,
+  /** insulin breakdown outside the liver, 1/min */
+  m4: 0.194,
+  /** how fast the liver's insulin extraction falls as secretion rises, min*kg/pmol */
+  m5: 0.0304,
+  /** liver's insulin extraction at zero secretion, share */
+  m6: 0.6471,
+  /** liver's insulin extraction at basal, share */
+  HEb: 0.6,
   // endogenous glucose production
-  kp1: 2.7, // mg/kg/min, extrapolated at zero glucose and insulin
-  kp2: 0.0021, // 1/min, glucose effectiveness on the liver
-  kp3: 0.009, // mg/kg/min per pmol/L, delayed insulin action
-  kp4: 0.0618, // mg/kg/min per pmol/kg, portal insulin action
-  ki: 0.0079, // 1/min, delay of insulin action on the liver
+  /** liver glucose output extrapolated to zero glucose and insulin, mg/kg/min */
+  kp1: 2.7,
+  /** how much plasma glucose itself suppresses liver output, 1/min */
+  kp2: 0.0021,
+  /** suppression by delayed insulin, mg/kg/min per pmol/L */
+  kp3: 0.009,
+  /** suppression by portal insulin, mg/kg/min per pmol/kg */
+  kp4: 0.0618,
+  /** delay of insulin action on the liver, 1/min */
+  ki: 0.0079,
   // utilization
-  Fcns: 1, // mg/kg/min, insulin-independent uptake (brain, red cells)
-  Vm0: 2.5, // mg/kg/min
-  Vmx: 0.047, // mg/kg/min per pmol/L
-  Km0: 225.59, // mg/kg
-  p2U: 0.0331, // 1/min, delay of insulin action on tissues
+  /** insulin-independent glucose use (brain, red cells), mg/kg/min */
+  Fcns: 1,
+  /** insulin-dependent uptake capacity at basal insulin, mg/kg/min */
+  Vm0: 2.5,
+  /** extra uptake capacity per unit of insulin action, mg/kg/min per pmol/L */
+  Vmx: 0.047,
+  /** tissue glucose at half-maximal uptake, mg/kg */
+  Km0: 225.59,
+  /** delay of insulin action on tissues, 1/min */
+  p2U: 0.0331,
   // secretion
-  K: 2.3, // pmol/kg per mg/dL, response to rising glucose
-  alpha: 0.05, // 1/min
-  beta: 0.11, // pmol/kg/min per mg/dL
-  gamma: 0.5, // 1/min, portal → liver transfer
+  /** extra secretion while glucose is rising, pmol/kg per mg/dL */
+  K: 2.3,
+  /** speed at which steady secretion follows glucose, 1/min */
+  alpha: 0.05,
+  /** steady secretion per glucose above basal, pmol/kg/min per mg/dL */
+  beta: 0.11,
+  /** portal vein to liver insulin transfer, 1/min */
+  gamma: 0.5,
   // renal excretion
-  ke1: 0.0005, // 1/min
-  ke2: 339, // mg/kg threshold
-  // gut, mixed meal (Dalla Man 2006 absorption model, Table I values)
+  /** urine glucose loss rate above threshold, 1/min */
+  ke1: 0.0005,
+  /** renal glucose threshold, mg/kg (~180 mg/dL) */
+  ke2: 339,
+  // gut, mixed meal (Dalla Man 2006 absorption model)
+  /** fastest stomach emptying, 1/min */
   kmax: 0.0558,
+  /** slowest stomach emptying, 1/min */
   kmin: 0.008,
+  /** absorption from the small intestine, 1/min */
   kabs: 0.057,
-  f: 0.9, // fraction of absorbed glucose that reaches plasma; the rest stays in the liver
+  /** share of absorbed glucose that passes the liver into plasma; the rest is kept */
+  f: 0.9,
+  /** stomach-content shares at which emptying slows (b) and speeds up again (d) */
   b: 0.82,
   d: 0.01,
 } as const;
 
 /**
- * Basal (overnight-fasted) state implied by the Dalla Man parameters, per kg.
- * Solved from the steady-state conditions of the paper (Eqs. 2, 6-9, 12, 20-22).
+ * Overnight-fasted steady state implied by the Dalla Man parameters, per kg unless noted.
+ * Solved from the paper's steady-state conditions (Eqs. 2, 6-9, 12, 20-22).
  */
 export const basal = (() => {
   const p = dallaMan;
-  const Sb = (p.m6 - p.HEb) / p.m5; // pmol/kg/min, Eq. 6
-  const IpoB = Sb / p.gamma; // portal insulin, pmol/kg
+  const Sb = (p.m6 - p.HEb) / p.m5;
+  const IpoB = Sb / p.gamma;
   const plasmaOut = p.m2 + p.m4;
-  const Ipb = Sb / (p.m4 + (plasmaOut * p.HEb) / (1 - p.HEb)); // pmol/kg
-  const Ilb = (plasmaOut * Ipb) / p.m1; // pmol/kg
-  const Ib = Ipb / p.VI; // pmol/L
+  const Ipb = Sb / (p.m4 + (plasmaOut * p.HEb) / (1 - p.HEb));
+  const Ilb = (plasmaOut * Ipb) / p.m1;
+  const Ib = Ipb / p.VI;
   // glucose: EGPb = Fcns + Uidb, with Uidb saturating in Gt. Solve the quadratic in Gt.
   const budget = p.kp1 - p.kp3 * Ib - p.kp4 * IpoB - p.Fcns;
   const qa = (p.kp2 * p.k2) / p.k1;
@@ -80,23 +116,59 @@ export const basal = (() => {
   const Gtb = (-2 * qc) / (qb + Math.sqrt(qb * qb - 4 * qa * qc));
   const Uidb = (p.Vm0 * Gtb) / (p.Km0 + Gtb);
   const Gpb = (p.k2 * Gtb + Uidb) / p.k1;
-  return { Sb, IpoB, Ipb, Ilb, Ib, Gpb, Gtb, Uidb, EGPb: p.Fcns + Uidb, Gb: Gpb / p.VG };
+  return {
+    /** insulin secretion, pmol/kg/min */
+    Sb,
+    /** insulin in the portal vein, pmol/kg */
+    IpoB,
+    /** insulin in plasma, pmol/kg */
+    Ipb,
+    /** insulin in the liver, pmol/kg */
+    Ilb,
+    /** plasma insulin concentration, pmol/L */
+    Ib,
+    /** glucose in plasma and fast-mixing tissues, mg/kg */
+    Gpb,
+    /** glucose in the tissue fluid of muscle and fat, mg/kg */
+    Gtb,
+    /** insulin-dependent glucose uptake, mg/kg/min */
+    Uidb,
+    /** liver (endogenous) glucose production, mg/kg/min */
+    EGPb: p.Fcns + Uidb,
+    /** plasma glucose concentration, mg/dL */
+    Gb: Gpb / p.VG,
+  };
 })();
 
-/** Glycogen, fat and ketone parameters (outside Dalla Man). */
+/** Glycogen and fat stores at the start, and their limits. */
 export const stores = {
-  /** Liver glycogen after an overnight fast. Taylor 1996: 207 mmol/L; Petersen 2001: 305 mmol/L × 1.46 L ≈ 72 g. */
+  /** liver glycogen after an overnight fast, g. Petersen 2001: 305 mmol/L x 1.46 L ~ 72 g; Taylor 1996: 207 mmol/L. */
   liverGlycogenOvernightG: 65,
+  /** most liver glycogen, g. Estimate. */
   liverGlycogenMaxG: 130,
-  /** Muscle glycogen ≈ 80-100 mmol/kg wet muscle × ~28 kg. Acheson 1988 caps whole-body glycogen ≈ 15 g/kg. */
+  /** muscle glycogen, g: ~80-100 mmol/kg wet muscle x ~28 kg. */
   muscleGlycogenStartG: 350,
+  /** most muscle glycogen, g. Acheson 1988 puts whole-body glycogen capacity near 15 g/kg; this model is lower. */
   muscleGlycogenMaxG: 600,
+  /** body fat, g */
   fatStartG: 15000,
 };
 
+/** mg/dL of glucose per mmol/L */
 export const MG_PER_DL_PER_MMOL_GLUCOSE = 18.016;
+/** pmol/L of insulin per µU/mL */
 export const PMOL_PER_UU_INSULIN = 6;
-export const FFA_G_PER_MMOL = 0.27; // palmitate-like average
+/** grams per mmol of fatty acid (palmitate-like average) */
+export const FFA_G_PER_MMOL = 0.27;
+/** energy per gram of glucose burned, kcal */
 export const KCAL_PER_G_GLUCOSE = 3.75;
+/** energy per gram of fat burned, kcal */
 export const KCAL_PER_G_FAT = 9.4;
-export const KCAL_PER_MMOL_KETONE = 0.46; // β-hydroxybutyrate ≈ 4.5 kcal/g × 0.104 g/mmol
+/** mg of glucose per mmol of lactate (two lactates make one glucose) */
+export const GLUCOSE_MG_PER_MMOL_LACTATE = 90;
+/** mg of glucose per mmol of glycerol (two glycerols make one glucose) */
+export const GLUCOSE_MG_PER_MMOL_GLYCEROL = 90;
+/** energy per mmol of lactate burned, kcal (as the glucose it came from) */
+export const KCAL_PER_MMOL_LACTATE = (GLUCOSE_MG_PER_MMOL_LACTATE / 1000) * KCAL_PER_G_GLUCOSE;
+/** energy per mmol of ketone (beta-hydroxybutyrate ~4.5 kcal/g x 0.104 g/mmol), kcal */
+export const KCAL_PER_MMOL_KETONE = 0.46;

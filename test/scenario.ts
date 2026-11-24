@@ -5,7 +5,7 @@ import { basal } from '../src/body/params';
 export const total = (diffs: BodyDiff[], pick: (d: BodyDiff) => number) => diffs.reduce((a, d) => a + pick(d), 0);
 
 /** Glucose taken out of the circulation (tracer "Rd"): brain, muscle, fat, other tissues, urine. */
-export const disposalMg = (d: BodyDiff) => d.brain.glucoseMg + d.muscle.glucoseInMg + d.fat.glucoseInMg + d.otherTissues.glucoseInMg + d.kidneys.urineGlucoseMg;
+export const disposalMg = (d: BodyDiff) => d.brain.glucoseMg + d.redCells.glucoseMg + d.muscle.glucoseInMg + d.fat.glucoseInMg + d.otherTissues.glucoseInMg + d.kidneys.urineGlucoseMg;
 
 /** The body starts after an overnight (~12 h) fast. Advance to `hours` of fasting. */
 export function fastedBody(hours: number) {

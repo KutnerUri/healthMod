@@ -30,9 +30,9 @@ export function mountChart(host: HTMLElement, sim: Sim) {
     const top = visible.some((p) => p.glucose > 290) ? 450 : 300;
     const yBg = (bg: number) => padT + (1 - Math.min(1, bg / top)) * (h - padT - padB);
     const yIns = (ins: number) => padT + (1 - Math.min(1, ins / 120)) * (h - padT - padB);
-    const yKet = (k: number) => padT + (1 - Math.min(1, k / 3)) * (h - padT - padB); // mmol/L, 0–3
+    const yKet = (k: number) => padT + (1 - Math.min(1, k / 3)) * (h - padT - padB); // mmol/L, 0-3
 
-    // healthy band 70–140
+    // healthy band 70-140
     ctx.fillStyle = color('--band');
     ctx.fillRect(padL, yBg(140), w - padL - padR, yBg(70) - yBg(140));
 

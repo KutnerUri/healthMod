@@ -22,15 +22,20 @@ const base = import.meta.env.BASE_URL;
       <section class="readouts">
         <div class="bg">
           <span class="label">Blood glucose</span>
-          <span class="big"><span id="bg">—</span><small>mg/dL</small></span>
+          <span class="big"><span id="bg">-</span><small>mg/dL</small></span>
           <span id="bg-tag" class="tag"></span>
         </div>
-        <div class="mini insulin"><span class="label">Insulin</span><span id="ins" class="num">—</span><small>µU/mL</small></div>
-        <div class="mini fat"><span class="label">Blood fat</span><span id="ffa" class="num">—</span><small>mmol/L</small></div>
-        <div class="mini ketone"><span class="label">Ketones</span><span id="ket" class="num">—</span><small>mmol/L</small></div>
+        <div class="mini insulin"><span class="label">Insulin</span><span id="ins" class="num">-</span><small>µU/mL</small></div>
+        <div class="mini fat"><span class="label">Blood fat</span><span id="ffa" class="num">-</span><small>mmol/L</small></div>
+        <div class="mini ketone"><span class="label">Ketones</span><span id="ket" class="num">-</span><small>mmol/L</small></div>
       </section>
 
       <section id="diagram" class="card diagram-wrap"></section>
+      <div class="fuel" aria-label="What the body is burning now">
+        <span class="label">Burning now</span>
+        <div class="fuel-bar"><i id="fuel-glucose" class="glucose"></i><i id="fuel-fat" class="fat"></i><i id="fuel-ketone" class="ketone"></i><i id="fuel-protein" class="protein"></i></div>
+        <div id="fuel-text" class="fuel-text"></div>
+      </div>
       <p id="caption" class="caption" aria-live="polite"></p>
 
       <section id="chart" class="card chart-wrap"></section>
@@ -128,6 +133,15 @@ const base = import.meta.env.BASE_URL;
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
   .diagram-wrap { padding: 4px; }
   .diagram { display: block; width: 100%; height: auto; }
+  .fuel { margin: 10px 2px 0; }
+  .fuel .label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
+  .fuel-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line, #333); }
+  .fuel-bar i { display: block; height: 100%; transition: width 0.4s; }
+  .fuel-bar .glucose { background: var(--sugar); }
+  .fuel-bar .fat { background: var(--fat); }
+  .fuel-bar .ketone { background: var(--ketone); }
+  .fuel-bar .protein { background: var(--muted); }
+  .fuel-text { margin-top: 4px; font-size: 12px; color: var(--muted); }
   .caption { min-height: 2.8em; margin: 8px 2px 10px; font-size: 14px; color: var(--ink); text-align: center; }
 
   .chart-wrap { position: relative; height: 150px; padding: 0; }

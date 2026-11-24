@@ -30,12 +30,22 @@ export interface Flows {
   bloodToOther: number;
   bloodToUrine: number;
   fatReleased: number; // fatty acids, fat → blood
-  fatStored: number; // fatty acids, blood → fat
+  fatStored: number; // fatty acids re-stored plus fat made from glucose, blood → fat
   fatToMuscle: number; // fatty acids burned by muscle
   fatToLiver: number; // fatty acids taken by liver
   ketonesMade: number; // liver → blood
   ketonesToBrain: number;
   ketonesToMuscle: number;
+  /** fat made from glucose by the liver once glycogen is full (g/min) */
+  fatFromGlucose: number;
+  /**
+   * Energy by where the fuel came from, kcal/min, as calorimetry reports it: glucose made from
+   * amino acids counts as protein, from glycerol as fat. Ketones are part of fat, shown apart.
+   */
+  burnCarbs: number;
+  burnFat: number;
+  burnKetone: number;
+  burnProtein: number;
 }
 
 type Listener = () => void;
@@ -139,6 +149,7 @@ function emptyFlows(): Flows {
     gutToLiver: 0, pancreasToLiver: 0, liverToBlood: 0, bloodToBrain: 0, bloodToMuscle: 0, bloodToFat: 0,
     bloodToOther: 0, bloodToUrine: 0, fatReleased: 0, fatStored: 0, fatToMuscle: 0, fatToLiver: 0,
     ketonesMade: 0, ketonesToBrain: 0, ketonesToMuscle: 0,
+    fatFromGlucose: 0, burnCarbs: 0, burnFat: 0, burnKetone: 0, burnProtein: 0,
   };
 }
 
@@ -158,12 +169,17 @@ function toFlows(diffs: BodyDiff[]): Flows {
     f.bloodToOther += g(d.otherTissues.glucoseInMg);
     f.bloodToUrine += g(d.kidneys.urineGlucoseMg);
     f.fatReleased += ffa(d.fat.releasedMmol);
-    f.fatStored += ffa(d.fat.storedMmol);
+    f.fatStored += ffa(d.fat.restoredMmol) + d.liver.fatMadeG;
     f.fatToMuscle += ffa(d.muscle.fattyAcidsBurnedMmol);
     f.fatToLiver += ffa(d.liver.fattyAcidsInMmol);
     f.ketonesMade += d.liver.ketonesMadeMmol;
     f.ketonesToBrain += d.brain.ketonesMmol;
     f.ketonesToMuscle += d.muscle.ketonesBurnedMmol;
+    f.fatFromGlucose += d.liver.fatMadeG;
+    f.burnCarbs += d.energyOrigin.carbohydrateKcal;
+    f.burnFat += d.energyOrigin.fatKcal - d.energy.ketoneKcal;
+    f.burnKetone += d.energy.ketoneKcal;
+    f.burnProtein += d.energyOrigin.proteinKcal;
   }
   for (const k of Object.keys(f) as (keyof Flows)[]) f[k] /= minutes;
   return f;

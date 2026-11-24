@@ -10,7 +10,7 @@ describe('glucose drink', () => {
   // Studies disagree on how much of the drink reaches the circulation: Kruszynska 72% and
   // Meyer 2002 70 ± 3% (https://pubmed.ncbi.nlm.nih.gov/11788375/) vs Radziuk 1978 90 ± 4%
   // (https://pubmed.ncbi.nlm.nih.gov/651653/), which Dalla Man's f = 0.9 follows.
-  // The check accepts the span of both: 48 g (Kruszynska − 2 SE) to 73.5 g (98% of 75 g).
+  // The check accepts the span of both: 48 g (Kruszynska - 2 SE) to 73.5 g (98% of 75 g).
   test('75 g: what reaches the blood, what is used, how much the liver holds back (Kruszynska 1993)', () => {
     const body = new Body();
     const kg = body.weightKg;
@@ -29,7 +29,7 @@ describe('glucose drink', () => {
   });
 
   // WHO criteria: in people with normal glucose tolerance the 2 h value is < 140 mg/dL.
-  // Typical healthy peaks are 120–180 mg/dL at 30–60 min. Textbook ranges, not one study.
+  // Typical healthy peaks are 120-180 mg/dL at 30-60 min. Textbook ranges, not one study.
   test('75 g: a normal glucose tolerance curve (WHO)', () => {
     const body = new Body();
     body.drinkGlucose(75);
@@ -56,7 +56,7 @@ describe('glucose drink', () => {
     body.drinkGlucose(98);
     const d = body.run(240);
     const stored = body.liver.glycogenG - before;
-    const direct = total(d, (x) => x.liver.firstPassMg) / 1000;
+    const direct = total(d, (x) => x.liver.directStoredMg) / 1000;
     expectWithin([
       ['net liver glycogen gain g', stored, ...band(16.7, 3.8)],
       ['direct-pathway share', direct / stored, 0.4, 0.85],
@@ -83,7 +83,7 @@ describe('glucose drink', () => {
   });
 
   // Insulin after glucose suppresses fat release; plasma fatty acids fall to well under half
-  // of fasting within 1–2 h and recover by ~4–5 h (e.g. Bülow 1999, figures; textbook range).
+  // of fasting within 1-2 h and recover by ~4-5 h (e.g. Bülow 1999, figures; textbook range).
   test('75 g: blood fatty acids dip and recover', () => {
     const body = new Body();
     const fasting = body.snapshot().fattyAcidsMmolPerL;

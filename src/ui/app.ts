@@ -44,7 +44,8 @@ export function start() {
   $('#reset').addEventListener('click', () => sim.reset());
 
   const clock = $('#clock'), fasting = $('#fasting'), bgEl = $('#bg'), bgTag = $('#bg-tag'), insEl = $('#ins'),
-    ffaEl = $('#ffa'), ketEl = $('#ket'), caption = $('#caption');
+    ffaEl = $('#ffa'), ketEl = $('#ket'), caption = $('#caption'), fuelText = $('#fuel-text');
+  const fuelBars = (['glucose', 'fat', 'ketone', 'protein'] as const).map((k) => [k, $(`#fuel-${k}`)] as const);
 
   function sync() {
     const t = sim.clockMinute;
@@ -63,6 +64,15 @@ export function start() {
     ffaEl.textContent = s.fattyAcidsMmolPerL.toFixed(2);
     ketEl.textContent = s.ketonesMmolPerL.toFixed(1);
     caption.textContent = explain(sim);
+
+    const f = sim.flows;
+    const fuel = { glucose: Math.max(0, f.burnCarbs), fat: f.burnFat, ketone: f.burnKetone, protein: f.burnProtein };
+    const all = fuel.glucose + fuel.fat + fuel.ketone + fuel.protein;
+    if (all > 0) {
+      const pct = (k: keyof typeof fuel) => Math.round((100 * fuel[k]) / all);
+      for (const [k, el] of fuelBars) el.style.width = `${(100 * fuel[k]) / all}%`;
+      fuelText.textContent = `fat ${pct('fat')}% · ketones ${pct('ketone')}% · carbs ${pct('glucose')}% · protein ${pct('protein')}%`;
+    }
 
     for (const b of speedButtons) {
       const v = Number(b.dataset.speed);
@@ -90,6 +100,7 @@ function explain(sim: Sim): string {
   const bg = s.glucoseMgPerDl;
   const insulinUU = s.insulinPmolPerL / PMOL_PER_UU_INSULIN;
   if (sim.skipUntil !== null) return 'Fast-forwarding…';
+  if (f.fatFromGlucose > 0.005) return 'Glycogen stores are full, so the liver turns the extra glucose into fat.';
   if (f.bloodToUrine > 0.01) return 'Above ~180 mg/dL the kidneys stop holding glucose back: it spills into urine.';
   if (f.gutToLiver > 0.15 && insulinUU > 15) return 'Insulin opens muscle and other cells to glucose and tells fat cells to stop releasing fat.';
   if (f.gutToLiver > 0.05) return 'Glucose from the gut goes to the liver first, which keeps some, then into the blood.';
