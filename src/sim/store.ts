@@ -1,19 +1,16 @@
 /**
- * The running simulation: owns model state, advances it in sim-time, keeps history,
- * and notifies the view. The view never touches model internals except through here.
+ * Runs the Body in sim-time for the page: advances it, keeps history and events, notifies the view.
+ * The view reads `flows` (per-minute rates averaged over the last frame) and `body` snapshots.
  */
-import {
-  bgOf, defaultParams, eat, initialState, injectInsulin, setActivity, step,
-  type ActivityId, type Flux, type Food, type Params, type Profile, type State,
-} from './model';
+import { Body, type BodyDiff } from '../body/body';
+import { FFA_G_PER_MMOL, PMOL_PER_UU_INSULIN } from '../body/params';
 
 export interface Sample {
   t: number;
-  bg: number;
-  insulin: number;
-  ketones: number;
-  liver: number;
-  muscle: number;
+  glucose: number; // mg/dL
+  insulin: number; // µU/mL
+  fattyAcids: number; // mmol/L
+  ketones: number; // mmol/L
 }
 
 export interface SimEvent {
@@ -22,28 +19,49 @@ export interface SimEvent {
   label: string;
 }
 
+/** Rates in g/min (ketones in mmol/min, insulin in pmol/min) for drawing flows. */
+export interface Flows {
+  gutToLiver: number;
+  pancreasToLiver: number; // insulin
+  liverToBlood: number;
+  bloodToBrain: number;
+  bloodToMuscle: number;
+  bloodToFat: number;
+  bloodToOther: number;
+  bloodToUrine: number;
+  fatReleased: number; // fatty acids, fat → blood
+  fatStored: number; // fatty acids, blood → fat
+  fatToMuscle: number; // fatty acids burned by muscle
+  fatToLiver: number; // fatty acids taken by liver
+  ketonesMade: number; // liver → blood
+  ketonesToBrain: number;
+  ketonesToMuscle: number;
+}
+
 type Listener = () => void;
 
-const SAMPLE_EVERY = 5; // sim minutes
-const KEEP_MINUTES = 7 * 24 * 60;
+/** The body starts after an overnight fast: 07:00, last meal ~19:00 the day before. */
+export const START_CLOCK_MIN = 7 * 60;
+const START_FASTED_MIN = 12 * 60;
+const SAMPLE_EVERY = 5;
+const KEEP_MINUTES = 4 * 24 * 60;
 
 export class Sim {
-  params: Params = defaultParams();
-  state: State = initialState(this.params);
-  flux: Flux = step(this.state, this.params).flux;
+  body = new Body();
+  flows: Flows = emptyFlows();
   history: Sample[] = [];
   events: SimEvent[] = [];
   /** simulated minutes per real second while playing */
   speed = 30;
   playing = true;
-  /** when set, fast-forward until this sim minute */
   skipUntil: number | null = null;
+  lastIntakeMin = -START_FASTED_MIN;
 
   private listeners = new Set<Listener>();
   private carry = 0;
 
   constructor() {
-    this.reset();
+    this.record();
   }
 
   subscribe(fn: Listener) {
@@ -55,96 +73,98 @@ export class Sim {
     for (const fn of this.listeners) fn();
   }
 
-  reset(profile: Profile = this.params.profile) {
-    this.params = { ...this.params, profile };
-    this.state = initialState(this.params);
-    // let the feedback loops settle so we start from a steady body
-    for (let i = 0; i < 60; i++) this.state = { ...step(this.state, this.params).state, t: this.state.t };
+  get minute() { return this.body.minute; }
+  get clockMinute() { return START_CLOCK_MIN + this.body.minute; }
+  get fastingHours() { return (this.body.minute - this.lastIntakeMin) / 60; }
+
+  reset() {
+    this.body = new Body();
+    this.flows = emptyFlows();
     this.history = [];
     this.events = [];
     this.skipUntil = null;
+    this.lastIntakeMin = -START_FASTED_MIN;
     this.record();
     this.emit();
   }
 
-  /** advance by real seconds elapsed */
   tick(realSeconds: number) {
     const fastForward = this.skipUntil !== null;
     if (!this.playing && !fastForward) return;
-    const rate = fastForward ? 300 : this.speed;
+    const rate = fastForward ? 600 : this.speed;
     this.carry += Math.min(realSeconds, 0.1) * rate;
-    let n = Math.floor(this.carry);
-    if (fastForward) n = Math.min(n, this.skipUntil! - this.state.t);
-    if (n <= 0) return;
-    this.carry -= n;
-    const acc = zeroFlux();
-    for (let i = 0; i < n; i++) {
-      const r = step(this.state, this.params);
-      this.state = r.state;
-      addFlux(acc, r.flux, 1 / n);
-      if (this.state.t % SAMPLE_EVERY === 0) this.record();
+    let minutes = Math.floor(this.carry);
+    if (fastForward) minutes = Math.min(minutes, this.skipUntil! - this.body.minute);
+    if (minutes <= 0) return;
+    this.carry -= minutes;
+    const diffs: BodyDiff[] = [];
+    const steps = Math.round(minutes / this.body.stepMinutes);
+    for (let i = 0; i < steps; i++) {
+      diffs.push(this.body.tick());
+      if (Math.abs(this.body.minute % SAMPLE_EVERY) < 1e-9) this.record();
     }
-    this.flux = acc;
-    if (fastForward && this.state.t >= this.skipUntil!) this.skipUntil = null;
+    this.flows = toFlows(diffs);
+    if (fastForward && this.body.minute >= this.skipUntil!) this.skipUntil = null;
     this.emit();
   }
 
   private record() {
-    const s = this.state;
+    const s = this.body.snapshot();
     this.history.push({
-      t: s.t, bg: bgOf(s, this.params), insulin: s.insulin, ketones: s.ketones,
-      liver: s.liverGlycogen, muscle: s.muscleGlycogen,
+      t: this.body.minute,
+      glucose: s.glucoseMgPerDl,
+      insulin: s.insulinPmolPerL / PMOL_PER_UU_INSULIN,
+      fattyAcids: s.fattyAcidsMmolPerL,
+      ketones: s.ketonesMmolPerL,
     });
-    const cutoff = s.t - KEEP_MINUTES;
+    const cutoff = this.body.minute - KEEP_MINUTES;
     while (this.history.length && this.history[0].t < cutoff) this.history.shift();
   }
 
-  // --- actions ---------------------------------------------------------------------------------
-  eat(food: Food) {
-    this.state = eat(this.state, food);
-    this.events.push({ t: this.state.t, emoji: food.emoji, label: food.name });
-    this.emit();
-  }
-
-  move(activity: ActivityId, emoji: string) {
-    if (activity === this.state.activity) return;
-    this.state = setActivity(this.state, activity);
-    if (activity !== 'rest') this.events.push({ t: this.state.t, emoji, label: activity });
-    this.emit();
-  }
-
-  inject(units: number) {
-    this.state = injectInsulin(this.state, units);
-    this.events.push({ t: this.state.t, emoji: '💉', label: `${units} U insulin` });
+  drink(grams: number) {
+    this.body.drinkGlucose(grams);
+    this.lastIntakeMin = this.body.minute;
+    this.events.push({ t: this.body.minute, emoji: '🥤', label: `${grams} g glucose` });
     this.emit();
   }
 
   skip(minutes: number) {
-    this.skipUntil = (this.skipUntil ?? this.state.t) + minutes;
+    this.skipUntil = (this.skipUntil ?? this.body.minute) + minutes;
     this.emit();
-  }
-
-  setProfile(profile: Profile) {
-    this.reset(profile);
-  }
-
-  setMuscle(kg: number) {
-    const before = this.state.muscleGlycogen / (14 * this.params.muscleKg);
-    this.params = { ...this.params, muscleKg: kg };
-    this.state = { ...this.state, muscleGlycogen: before * 14 * kg };
-    this.emit();
-  }
-
-  get bg() {
-    return bgOf(this.state, this.params);
   }
 }
 
-function zeroFlux(): Flux {
-  return Object.fromEntries(Object.keys(step(initialState(defaultParams()), defaultParams()).flux)
-    .map((k) => [k, 0])) as unknown as Flux;
+function emptyFlows(): Flows {
+  return {
+    gutToLiver: 0, pancreasToLiver: 0, liverToBlood: 0, bloodToBrain: 0, bloodToMuscle: 0, bloodToFat: 0,
+    bloodToOther: 0, bloodToUrine: 0, fatReleased: 0, fatStored: 0, fatToMuscle: 0, fatToLiver: 0,
+    ketonesMade: 0, ketonesToBrain: 0, ketonesToMuscle: 0,
+  };
 }
 
-function addFlux(acc: Flux, f: Flux, w: number) {
-  for (const k in f) (acc as any)[k] += (f as any)[k] * w;
+function toFlows(diffs: BodyDiff[]): Flows {
+  const f = emptyFlows();
+  if (!diffs.length) return f;
+  const minutes = diffs.reduce((a, d) => a + d.minutes, 0);
+  const g = (mg: number) => mg / 1000;
+  const ffa = (mmol: number) => mmol * FFA_G_PER_MMOL;
+  for (const d of diffs) {
+    f.gutToLiver += g(d.absorbedMg);
+    f.pancreasToLiver += d.insulinSecretedPmol;
+    f.liverToBlood += g(d.absorbedMg - d.liver.firstPassMg + d.liver.producedMg);
+    f.bloodToBrain += g(d.brain.glucoseMg);
+    f.bloodToMuscle += g(d.muscle.glucoseInMg);
+    f.bloodToFat += g(d.fat.glucoseInMg);
+    f.bloodToOther += g(d.otherTissues.glucoseInMg);
+    f.bloodToUrine += g(d.kidneys.urineGlucoseMg);
+    f.fatReleased += ffa(d.fat.releasedMmol);
+    f.fatStored += ffa(d.fat.storedMmol);
+    f.fatToMuscle += ffa(d.muscle.fattyAcidsBurnedMmol);
+    f.fatToLiver += ffa(d.liver.fattyAcidsInMmol);
+    f.ketonesMade += d.liver.ketonesMadeMmol;
+    f.ketonesToBrain += d.brain.ketonesMmol;
+    f.ketonesToMuscle += d.muscle.ketonesBurnedMmol;
+  }
+  for (const k of Object.keys(f) as (keyof Flows)[]) f[k] /= minutes;
+  return f;
 }

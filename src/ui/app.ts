@@ -1,10 +1,12 @@
 /** Wires controls and readouts to the Sim. */
-import { ACTIVITIES, FOODS, type ActivityId, type Profile } from '../sim/model';
+import { PMOL_PER_UU_INSULIN } from '../body/params';
 import { Sim } from '../sim/store';
-import { mountDiagram } from './diagram';
 import { mountChart } from './chart';
+import { mountDiagram } from './diagram';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+const DRINKS = [25, 50, 75, 100];
 
 export function start() {
   const sim = new Sim();
@@ -13,29 +15,17 @@ export function start() {
   mountDiagram($('#diagram'), sim);
   mountChart($('#chart'), sim);
 
-  // --- food ---
-  const foods = $('#foods');
-  for (const f of FOODS) {
-    const b = button(`<span class="emoji">${f.emoji}</span><span>${f.name}</span>`, () => {
-      sim.eat(f);
+  for (const g of DRINKS) {
+    const b = button(`<span class="emoji">🥤</span><span>${g} g</span>`, () => {
+      sim.drink(g);
       b.classList.remove('pop');
       void b.offsetWidth;
       b.classList.add('pop');
     });
-    b.title = f.note;
-    foods.append(b);
+    b.title = `${g} g glucose dissolved in water`;
+    $('#drinks').append(b);
   }
 
-  // --- activity ---
-  const moves = $('#moves');
-  const moveButtons = new Map<ActivityId, HTMLButtonElement>();
-  for (const a of ACTIVITIES) {
-    const b = button(`<span class="emoji">${a.emoji}</span><span>${a.name}</span>`, () => sim.move(a.id, a.emoji));
-    moveButtons.set(a.id, b);
-    moves.append(b);
-  }
-
-  // --- time ---
   const speeds: [string, number][] = [['⏸', 0], ['▶', 8], ['▶▶', 30], ['▶▶▶', 120]];
   const speedButtons: HTMLButtonElement[] = [];
   for (const [label, v] of speeds) {
@@ -48,51 +38,36 @@ export function start() {
     speedButtons.push(b);
     $('#speeds').append(b);
   }
-  for (const [label, min] of [['+1 h', 60], ['+8 h sleep', 480], ['+24 h', 1440]] as const) {
+  for (const [label, min] of [['+1 h', 60], ['+8 h', 480], ['+24 h', 1440]] as const) {
     $('#skips').append(button(label, () => sim.skip(min)));
   }
-
-  // --- body ---
-  const profileButtons = new Map<Profile, HTMLButtonElement>();
-  for (const [p, label] of [['healthy', 'Healthy'], ['type2', 'Type 2'], ['type1', 'Type 1']] as const) {
-    const b = button(label, () => sim.setProfile(p));
-    profileButtons.set(p, b);
-    $('#profiles').append(b);
-  }
-  const inject = $('#inject');
-  inject.append(button('💉 Insulin 4 U', () => sim.inject(4)));
   $('#reset').addEventListener('click', () => sim.reset());
-  const muscle = $<HTMLInputElement>('#muscle');
-  muscle.addEventListener('input', () => sim.setMuscle(Number(muscle.value)));
 
-  // --- readouts ---
-  const clock = $('#clock'), bgEl = $('#bg'), bgTag = $('#bg-tag'), insEl = $('#ins'), ketEl = $('#ket'),
-    caption = $('#caption'), kcal = $('#kcal'), muscleVal = $('#muscle-val');
+  const clock = $('#clock'), fasting = $('#fasting'), bgEl = $('#bg'), bgTag = $('#bg-tag'), insEl = $('#ins'),
+    ffaEl = $('#ffa'), ketEl = $('#ket'), caption = $('#caption');
 
   function sync() {
-    const s = sim.state;
-    const day = Math.floor(s.t / 1440) + 1;
-    const hh = Math.floor((s.t % 1440) / 60), mm = s.t % 60;
+    const t = sim.clockMinute;
+    const day = Math.floor(t / 1440) + 1;
+    const hh = Math.floor((t % 1440) / 60), mm = Math.floor(t % 60);
     clock.textContent = `Day ${day} · ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    fasting.textContent = `fasting ${Math.floor(sim.fastingHours)} h`;
 
-    const bg = sim.bg;
+    const s = sim.body.snapshot();
+    const bg = s.glucoseMgPerDl;
     bgEl.textContent = String(Math.round(bg));
     const [tag, cls] = bg < 65 ? ['low', 'low'] : bg <= 140 ? ['normal', 'ok'] : bg <= 180 ? ['high', 'high'] : ['very high', 'danger'];
     bgTag.textContent = tag;
     bgTag.className = `tag ${cls}`;
-    insEl.textContent = s.insulin.toFixed(0);
-    ketEl.textContent = s.ketones.toFixed(1);
-    kcal.textContent = `${Math.round(s.kcalIn)} kcal in · ${Math.round(s.kcalOut)} out`;
+    insEl.textContent = (s.insulinPmolPerL / PMOL_PER_UU_INSULIN).toFixed(0);
+    ffaEl.textContent = s.fattyAcidsMmolPerL.toFixed(2);
+    ketEl.textContent = s.ketonesMmolPerL.toFixed(1);
     caption.textContent = explain(sim);
 
-    for (const [id, b] of moveButtons) b.classList.toggle('on', id === s.activity);
-    for (const [p, b] of profileButtons) b.classList.toggle('on', p === sim.params.profile);
     for (const b of speedButtons) {
       const v = Number(b.dataset.speed);
       b.classList.toggle('on', v === 0 ? !sim.playing : sim.playing && sim.speed === v);
     }
-    inject.hidden = sim.params.profile !== 'type1';
-    muscleVal.textContent = `${sim.params.muscleKg} kg`;
     document.body.classList.toggle('skipping', sim.skipUntil !== null);
   }
 
@@ -108,27 +83,21 @@ export function start() {
   requestAnimationFrame(loop);
 }
 
-/** One short line on what is going on right now: the "narrator" for a reel. */
+/** One short line on what is happening right now. */
 function explain(sim: Sim): string {
-  const s = sim.state, f = sim.flux, bg = sim.bg;
-  const absorbing = f.absorbGlucose + f.absorbFructose;
-  const exercising = s.activity !== 'rest';
+  const s = sim.body.snapshot();
+  const f = sim.flows;
+  const bg = s.glucoseMgPerDl;
+  const insulinUU = s.insulinPmolPerL / PMOL_PER_UU_INSULIN;
   if (sim.skipUntil !== null) return 'Fast-forwarding…';
-  if (f.kidneyLoss > 0.01) return 'Above ~180, kidneys stop holding sugar back: it spills into urine.';
-  if (sim.params.profile === 'type1' && s.insulinAction < 2 && bg > 160)
-    return 'No insulin: cells stay locked, and the liver keeps pouring out more sugar.';
-  if (bg < 65) return 'Blood sugar is low: the liver is releasing every bit it can.';
-  if (exercising && (s.activity === 'run' || s.activity === 'intense'))
-    return 'Hard effort: muscles burn their own glycogen and pull sugar from blood, no insulin needed.';
-  if (exercising) return 'Moving muscles pull sugar straight from the blood, no insulin needed.';
-  if (f.denovoLipogenesis > 0.02) return 'Stores are full: the extra is being turned into fat.';
-  if (absorbing > 0.15 && s.insulin > 20) return 'Insulin unlocks muscle, fat and liver cells to take the sugar in.';
-  if (absorbing > 0.1) return 'Digesting: sugar is entering the blood via the liver.';
-  if (s.ketones > 1) return 'Running on fat: the liver turns fat into ketones, and the brain uses them.';
-  if (s.liverGlycogen < 10) return 'Liver sugar store is empty: it now makes new sugar and burns fat.';
-  if (s.gutFat > 3 && absorbing < 0.05) return 'Fat is absorbed slowly and barely moves blood sugar.';
-  if (s.insulin > 15) return 'Insulin is still up, mopping up the last of the meal.';
-  return 'Between meals: the liver drip-feeds stored sugar to keep blood steady.';
+  if (f.bloodToUrine > 0.01) return 'Above ~180 mg/dL the kidneys stop holding glucose back: it spills into urine.';
+  if (f.gutToLiver > 0.15 && insulinUU > 15) return 'Insulin opens muscle and other cells to glucose and tells fat cells to stop releasing fat.';
+  if (f.gutToLiver > 0.05) return 'Glucose from the gut goes to the liver first, which keeps some, then into the blood.';
+  if (insulinUU > 12) return 'Insulin is still up: fat release stays low while the last of the glucose is cleared.';
+  if (s.ketonesMmolPerL > 0.8) return 'Running on fat: the liver turns fatty acids into ketones, and the brain starts using them.';
+  if (s.liverGlycogenG < 15) return 'Liver glycogen is nearly gone: almost all glucose is now made new, from protein and glycerol.';
+  if (bg < 85 && s.fattyAcidsMmolPerL > 0.65) return 'Insulin is falling, so fat cells release more fatty acids for fuel.';
+  return 'Between meals: the liver releases stored and newly made glucose to keep the blood steady.';
 }
 
 function button(html: string, onClick: () => void) {
