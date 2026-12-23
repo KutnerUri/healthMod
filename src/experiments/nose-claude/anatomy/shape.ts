@@ -219,6 +219,9 @@ export const tearDuct: Field = (x, y, z) => tube(Math.abs(x), y, z, TEAR_DUCT, 1
 
 // ── Landmarks ─────────────────────────────────────────────────────────────────────────────────────
 
+/** The pituitary gland, resting on the roof of the sphenoid sinus. */
+export const PITUITARY = { center: [0, 55, -67], radii: [6.5, 4, 5] } as const;
+export const pituitary: Field = (x, y, z) => ellipsoid(x, y, z, PITUITARY.center, PITUITARY.radii);
 export const EYE = { center: [32, 42, -6], radius: 12 } as const;
 export const eye: Field = (x, y, z) =>
   Math.hypot(Math.abs(x) - EYE.center[0], y - EYE.center[1], z - EYE.center[2]) - EYE.radius;

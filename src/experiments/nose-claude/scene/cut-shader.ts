@@ -199,10 +199,10 @@ float sphenoid(vec3 p) {
   return smin(min(left, right), capsule(vec3(abs(p.x), p.yz), vec3(3.9, 41.5, -56.0), vec3(2.6, 41.5, -44.0), 1.1, 1.1), 1.0);
 }
 float tearDuct(vec3 p) { vec3 q = vec3(abs(p.x), p.yz); return ${tube('q', s.TEAR_DUCT, 1.3)}; }
-${PART_IDS.map(bounded).join('')}
 
 // Landmarks
 float eye(vec3 p) { return distance(vec3(abs(p.x), p.yz), ${vec(s.EYE.center)}) - ${f(s.EYE.radius)}; }
+float pituitary(vec3 p) { return ellipsoid(p, ${vec(s.PITUITARY.center)}, ${vec(s.PITUITARY.radii)}); }
 float skull(vec3 p) { return ellipsoid(p, vec3(0.0, 68.0, -80.0), vec3(74.0, 90.0, 94.0)); }
 float head(vec3 p) {
   float d = skull(p);
@@ -228,6 +228,8 @@ float head(vec3 p) {
   d = smin(d, max(neck, q.y - 10.0), 14.0);
   return smax(d, ${f(s.NECK_CUT)} - q.y, 8.0);
 }
+
+${PART_IDS.map(bounded).join('')}
 
 // Tissue
 struct Tissue { vec3 color; float solid; int part; };
@@ -256,6 +258,9 @@ Tissue tissueAt(vec3 p) {
       bool iris = p.z > ${f(s.EYE.center[2] + 9.6)} && distance(vec2(abs(p.x), p.y), ${vec(s.EYE.center.slice(0, 2))}) < 6.0;
       return Tissue(iris ? IRIS : EYE_WHITE, solid, -1);
     }
+    float gland = near_pituitary(p);
+    if (gland < 0.0) return Tissue(${partColor('pituitary')}, solid, ${index('pituitary')});
+    if (gland < 1.8 && p.y < 56.0) return Tissue(BONE, solid, -1);
     bool hardPalate = abs(p.x) < 24.0 && p.y < 0.0 && p.y > -7.0 && p.z < 3.0 && p.z > -48.0;
     bool sinus = ${SOFT.map((id) => `space != ${index(id)}`).join(' && ')};
     if (hardPalate || air < (sinus ? 2.8 : 2.2) && p.y > 0.0 && p.z < 4.0 + clamp(p.y - 48.0, 0.0, 6.0)) return Tissue(BONE, solid, -1);

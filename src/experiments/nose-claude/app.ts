@@ -1,7 +1,7 @@
-import { PARTS, PART_IDS, type PartId } from './anatomy/parts';
+import { CUT_ONLY_PARTS, PARTS, PART_IDS, type PartId } from './anatomy/parts';
 import { AXES, axisOf, type View } from './scene/cut';
 import { SHOTS, Viewer, type ViewState } from './scene/viewer';
-import { TOUR } from './tour';
+import { GUIDES, type GuideId } from './tour';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -14,6 +14,8 @@ const HIDDEN_AT_FIRST: ReadonlySet<PartId> = new Set(['mouth']);
 export function start() {
   const slider = $<HTMLInputElement>('slider');
   const views = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')];
+  const guides = [...document.querySelectorAll<HTMLButtonElement>('[data-guide]')];
+  let guide: GuideId = 'nose';
   let step: number | undefined = 0;
   let state: ViewState = { view: 'side', cut: AXES.side.start, face: 1, breath: false, drains: false, labels: true, hidden: HIDDEN_AT_FIRST };
 
@@ -49,10 +51,15 @@ export function start() {
 
   function goTo(index: number, atOnce = false) {
     step = index;
-    const { view, cut, face = 1, breath = false, drains = false, selected, shot } = TOUR[index];
+    const { view, cut, face = 1, breath = false, drains = false, selected, shot } = GUIDES[guide][index];
     const axis = axisOf(view);
     update({ view, cut: cut ?? (axis ? AXES[axis].start : 0), face, breath, drains, selected, hidden: HIDDEN_AT_FIRST }, !atOnce);
     viewer.frame(shot ?? SHOTS[view], atOnce);
+  }
+
+  function openGuide(id: GuideId) {
+    guide = id;
+    goTo(0);
   }
 
   function render() {
@@ -69,12 +76,14 @@ export function start() {
     $('slider-high').textContent = high;
 
     const touring = step !== undefined;
-    const card = touring ? TOUR[step!] : selected ? { title: PARTS[selected].name, text: PARTS[selected].text } : { title: 'Look around', text: 'Drag to turn, pinch or scroll to zoom, and tap any part to learn what it is.' };
+    const tour = GUIDES[guide];
+    for (const button of guides) button.setAttribute('aria-pressed', String(touring && button.dataset.guide === guide));
+    const card = touring ? tour[step!] : selected ? { title: PARTS[selected].name, text: PARTS[selected].text } : { title: 'Look around', text: 'Drag to turn, pinch or scroll to zoom, and tap any part to learn what it is.' };
     $('card-title').textContent = card.title;
     $('card-text').textContent = card.text;
-    $('step').textContent = touring ? `${step! + 1} of ${TOUR.length}` : selected ? 'Selected part' : 'Explore';
+    $('step').textContent = touring ? `${step! + 1} of ${tour.length}` : selected ? 'Selected part' : 'Explore';
     $('back').hidden = !touring || step === 0;
-    $('next').textContent = !touring ? 'Restart the tour' : step === TOUR.length - 1 ? 'Explore freely' : 'Next';
+    $('next').textContent = !touring ? 'Restart the guide' : step! < tour.length - 1 ? 'Next' : guide === 'nose' ? 'On to the sinuses' : 'Explore freely';
 
     // Cuts show everything they pass through, so hiding parts only makes sense for whole shapes.
     $('parts').classList.toggle('can-hide', !axis);
@@ -89,8 +98,9 @@ export function start() {
     name.style.setProperty('--dot', PARTS[id].color);
     name.textContent = PARTS[id].name;
     name.addEventListener('click', () => {
-      // In the solid-face view nothing inside is visible, so picking a part opens the face up.
-      if (state.view === 'face' && state.face === 1) openView('air');
+      // Go to a view that shows the part. With a solid face, nothing inside is visible.
+      if (CUT_ONLY_PARTS.includes(id) && !axisOf(state.view)) openView('side');
+      else if (state.view === 'face' && state.face === 1) openView('air');
       pick(id);
     });
     const eye = document.createElement('button');
@@ -102,7 +112,7 @@ export function start() {
       update({ hidden });
     });
     element.append(name);
-    if (id !== 'softPalate') element.append(eye); // only drawn in cuts
+    if (!CUT_ONLY_PARTS.includes(id)) element.append(eye);
     return {
       element,
       render() {
@@ -115,6 +125,7 @@ export function start() {
     };
   }
 
+  for (const button of guides) button.addEventListener('click', () => openGuide(button.dataset.guide as GuideId));
   for (const button of views) button.addEventListener('click', () => openView(button.dataset.view as View));
   for (const [id, key] of Object.entries(TOGGLES))
     $(id).addEventListener('click', () => {
@@ -129,7 +140,8 @@ export function start() {
   $('back').addEventListener('click', () => goTo(step! - 1));
   $('next').addEventListener('click', () => {
     if (step === undefined) goTo(0);
-    else if (step < TOUR.length - 1) goTo(step + 1);
+    else if (step < GUIDES[guide].length - 1) goTo(step + 1);
+    else if (guide === 'nose') openGuide('sinuses');
     else {
       step = undefined;
       update({ selected: undefined });

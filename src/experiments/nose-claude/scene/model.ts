@@ -157,7 +157,7 @@ export class Model {
       const color = PARTS[id].color;
       const solid = new Mesh(inner, new MeshStandardMaterial({ color, roughness: 0.55, side: DoubleSide }));
       // Shows through the tissue where the tube runs behind the cut.
-      const ghost = new Mesh(inner, new MeshStandardMaterial({ color, transparent: true, depthTest: false, depthWrite: false }));
+      const ghost = new Mesh(inner, new MeshStandardMaterial({ color, opacity: 0.4, transparent: true, depthTest: false, depthWrite: false }));
       ghost.renderOrder = 20;
       this.group.add(solid, ghost);
       this.tubes.push({ solid, ghost });
@@ -181,23 +181,22 @@ export class Model {
     }
   }
 
-  /** `glass` makes the casts see-through so moving dots inside them show. `extras` (0 to 1) fades in what shows through tissue. */
-  show(options: { axis?: Axis; face: number; hidden: ReadonlySet<PartId>; glass: boolean; ghostSinuses: boolean; selected?: PartId; extras: number }) {
-    const { axis, face, hidden, glass, ghostSinuses, selected, extras } = options;
+  /** `glass` makes the casts see-through so moving dots inside them show. */
+  show(options: { axis?: Axis; face: number; hidden: ReadonlySet<PartId>; glass: boolean; ghostSinuses: boolean; selected?: PartId }) {
+    const { axis, face, hidden, glass, ghostSinuses, selected } = options;
     const cut = axis !== undefined;
     for (const { solid, ghost } of this.tubes) {
       solid.visible = cut;
-      ghost.visible = cut && extras > 0;
-      ghost.material.opacity = 0.4 * extras;
+      ghost.visible = cut;
       // From the side, the near half of the head is gone, and its tubes go with it.
       solid.material.clippingPlanes = ghost.material.clippingPlanes = axis === 'side' ? this.clip : null;
     }
     for (const [id, { cast, wall }] of this.parts) {
       if (wall) wall.visible = cut;
-      cast.visible = cut ? ghostSinuses && extras > 0 && SINUSES.includes(id) : face < 1 && !hidden.has(id);
+      cast.visible = cut ? ghostSinuses && SINUSES.includes(id) : face < 1 && !hidden.has(id);
       const material = cast.material as MeshStandardMaterial;
       const dimmed = selected !== undefined && selected !== id;
-      material.opacity = cut ? 0.3 * extras : glass ? (dimmed ? 0.25 : 0.5) : dimmed ? 0.35 : 1;
+      material.opacity = cut ? 0.3 : glass ? (dimmed ? 0.25 : 0.5) : dimmed ? 0.35 : 1;
       const clear = material.opacity < 1;
       if (material.transparent !== clear) material.needsUpdate = true;
       material.transparent = clear;

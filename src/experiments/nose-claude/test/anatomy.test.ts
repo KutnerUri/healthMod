@@ -4,8 +4,7 @@ import { AIR_PARTS, PARTS, SOLID_PARTS } from '../anatomy/parts';
 import { BREATH, DRAINS, SNIFF, allAir } from '../anatomy/paths';
 import type { Field, Vec3 } from '../anatomy/sdf';
 import * as s from '../anatomy/shape';
-import { AXES } from '../scene/cut';
-import { between } from '../scene/transition';
+import { between, dissolves } from '../scene/transition';
 
 const CELL = 0.8;
 const MIN = [-0.3, -40, -92], SIZE = [52, 125, 118]; // mm; the left side, down to the mid throat
@@ -108,10 +107,18 @@ test('the eardrum keeps the ear canal apart from the middle ear', () => {
   for (const p of samples) expect(Math.max(s.earCanal(...p), s.eustachian(...p))).toBeGreaterThan(0);
 });
 
-test('one cut turns into another by way of a whole head', () => {
-  const from = { view: 'side', cut: 2.7, face: 1 } as const, to = { view: 'front', cut: -15, face: 1 } as const;
-  expect(between(from, to, 0)).toEqual(from);
-  expect(between(from, to, 1)).toEqual(to);
-  expect(between(from, to, 0.45)).toEqual({ view: 'front', cut: AXES.front.off, face: 1 });
-  expect(between(from, to, 0.449).cut).toBeLessThan(-79);
+test('far-apart looks dissolve and near ones slide', () => {
+  const side = { view: 'side', cut: 2.7, face: 1 } as const, front = { view: 'front', cut: -15, face: 1 } as const;
+  expect(dissolves(side, front)).toBe(true);
+  expect(dissolves(front, { ...front, cut: -60 })).toBe(true);
+  expect(dissolves(side, { ...side, cut: 8 })).toBe(false);
+  expect(dissolves({ view: 'air', cut: 0, face: 0.35 }, { view: 'face', cut: 0, face: 1 })).toBe(false);
+  expect(between(side, { ...side, cut: 8 }, 0)).toEqual(side);
+  expect(between(side, { ...side, cut: 8 }, 1).cut).toBe(8);
+});
+
+test('the pituitary rests on the roof of the sphenoid sinus, with thin bone between', () => {
+  for (const p of samples) if (s.pituitary(...p) < 0) expect(s.sphenoid(...p)).toBeGreaterThan(1);
+  const [x, y, z] = s.PITUITARY.center;
+  expect(s.sphenoid(x + 5, y - s.PITUITARY.radii[1], z)).toBeLessThan(5);
 });

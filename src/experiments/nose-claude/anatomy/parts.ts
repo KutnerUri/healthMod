@@ -80,7 +80,7 @@ export const PARTS = bounded({
   sphenoid: {
     name: 'Sphenoid sinus', color: '#8f6fd6', field: shape.sphenoid,
     box: { min: [-19, 26, -78], max: [14, 51, -42] },
-    text: 'The deepest sinus, near the center of the head and above the nasopharynx. It empties forward, into the top back corner of the nose.',
+    text: 'The deepest sinus, near the center of the head and above the nasopharynx. It empties forward, into the top back corner of the nose. No one has found a job that only it does.',
   },
   eustachian: {
     name: 'Eustachian tube', color: '#4fb3a5', field: shape.eustachian,
@@ -107,6 +107,11 @@ export const PARTS = bounded({
     box: { min: [-19, -32, -69], max: [19, 1, -44] },
     text: 'The soft, movable end of the palate. It lifts when you swallow and shuts the nose off from the throat.',
   },
+  pituitary: {
+    name: 'Pituitary gland', color: '#4b5a78', field: shape.pituitary,
+    box: { min: [-7, 50, -73], max: [7, 60, -61] },
+    text: 'A pea-sized gland that controls many of your hormones. It hangs from the brain and rests on the roof of the sphenoid sinus.',
+  },
 } satisfies Record<string, Part>);
 
 export type PartId = keyof typeof PARTS;
@@ -116,4 +121,6 @@ export const PART_IDS = Object.keys(PARTS) as PartId[];
 export const AIR_PARTS = [
   'cavity', 'nasopharynx', 'mouth', 'maxillary', 'frontal', 'ethmoidAnterior', 'ethmoidPosterior', 'sphenoid', 'eustachian', 'tearDuct', 'earCanal',
 ] as const satisfies readonly PartId[];
+/** Drawn only on the face of a cut, with no shape of their own in the air view. */
+export const CUT_ONLY_PARTS: readonly PartId[] = ['softPalate', 'pituitary'];
 export const SOLID_PARTS = ['septum', 'inferior', 'middle', 'superior'] as const satisfies readonly PartId[];

@@ -63,6 +63,9 @@ export function tissueAt(x: number, y: number, z: number): Tissue {
       const isIris = z > EYE.center[2] + 9.6 && Math.hypot(ax, y - EYE.center[1]) < 6;
       return { color: isIris ? IRIS : EYE_WHITE, solid };
     }
+    const gland = PARTS.pituitary.field(x, y, z);
+    if (gland < 0) return { color: PARTS.pituitary.color, solid, part: 'pituitary' };
+    if (gland < 1.8 && y < 56) return { color: BONE, solid }; // the saddle it sits in
     if (isFaceBone(x, y, z, air, space)) return { color: BONE, solid };
     const arch = toothArch(x, z);
     if (arch < 3.1 && y < -10 && y > -34) return { color: Math.abs(y + 22.5) < 0.5 ? LINING : TOOTH, solid };

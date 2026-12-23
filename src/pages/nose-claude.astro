@@ -2,6 +2,17 @@
 import Base from '../layouts/Base.astro';
 
 const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'], ['air', 'Air spaces'], ['face', 'Face']];
+const sources = [
+  ['https://pubmed.ncbi.nlm.nih.gov/18957158/', 'Why do we have paranasal sinuses? Review, 2009'],
+  ['https://pubmed.ncbi.nlm.nih.gov/9760425/', 'Theories about what sinuses are for. Review, 1998'],
+  ['https://pubmed.ncbi.nlm.nih.gov/18951492/', 'Nitric oxide and the sinuses. Review, 2008'],
+  ['https://link.springer.com/article/10.1007/s11538-024-01360-7', 'How the cheek sinus clears mucus against gravity, 2024'],
+  ['https://pubmed.ncbi.nlm.nih.gov/36202021/', 'Growth of the sphenoid sinus from birth to 18, 2022'],
+  ['https://pubmed.ncbi.nlm.nih.gov/32657994/', 'How often the forehead sinus is missing, 2020'],
+  ['https://pubs.rsna.org/doi/10.1148/rg.2015140105', 'Reaching the pituitary through the sphenoid sinus, 2015'],
+  ['https://www.ncbi.nlm.nih.gov/books/NBK513272/', 'Anatomy of the nose and sinuses, StatPearls'],
+  ['https://www.ncbi.nlm.nih.gov/books/NBK547701/', 'Acute sinusitis, StatPearls'],
+];
 ---
 
 <Base title="Inside the nose" description="Turn, cut and look through a 3D model of the nose, the space behind it, and the sinuses.">
@@ -17,6 +28,11 @@ const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'],
         <a class="home" href="/">← All experiments</a>
         <h1>Inside the nose</h1>
       </header>
+
+      <div class="guides" role="group" aria-label="Guide">
+        <button type="button" data-guide="nose">Guide: the nose</button>
+        <button type="button" data-guide="sinuses">Guide: the sinuses</button>
+      </div>
 
       <section class="card" aria-live="polite">
         <span id="step" class="step"></span>
@@ -46,6 +62,12 @@ const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'],
 
       <h2 class="parts-title">Parts</h2>
       <ul id="parts"></ul>
+      <details class="sources">
+        <summary>Sources for the sinus guide</summary>
+        <ul>
+          {sources.map(([url, name]) => <li><a href={url}>{name}</a></li>)}
+        </ul>
+      </details>
       <p class="disclaimer">A simplified model for intuition, not medical advice. Real noses vary, and are rarely this symmetrical.</p>
     </div>
   </main>
@@ -84,9 +106,10 @@ const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'],
   .home:hover { color: var(--ink); }
   h1 { font-size: 20px; margin: 4px 0 12px; letter-spacing: -0.01em; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .guides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
   .step { font-size: 12px; color: var(--muted); }
   .card h2 { font-size: 17px; line-height: 1.25; margin: 2px 0 6px; }
-  .card p { margin: 0; min-height: 7em; }
+  .card p { margin: 0; min-height: 9em; }
   .steps { display: flex; gap: 8px; margin-top: 10px; }
 
   .panel button {
@@ -113,6 +136,11 @@ const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'],
   #parts .off .name { opacity: 0.45; }
   #parts .eye { display: none; background: none; border: 0; color: var(--muted); min-width: 52px; }
   #parts.can-hide .eye { display: block; }
+  .sources { font-size: 13px; margin-top: 18px; }
+  .sources summary { cursor: pointer; padding: 6px 0; }
+  .sources ul { margin: 0; padding-left: 18px; }
+  .sources li { margin: 6px 0; }
+  .sources a { color: inherit; }
   .disclaimer { font-size: 12px; color: var(--muted); margin: 18px 0 0; }
 
   @media (max-width: 760px) {
@@ -121,6 +149,6 @@ const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'],
     .panel { border-left: 0; padding: 12px 14px 28px; }
     header { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: baseline; }
     h1 { font-size: 16px; margin: 0 0 8px; }
-    .card p { min-height: 6em; }
+    .card p { min-height: 7.5em; }
   }
 </style>
