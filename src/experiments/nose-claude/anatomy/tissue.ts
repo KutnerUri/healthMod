@@ -5,8 +5,10 @@ import { EYE, NECK_CUT, eye, head, tongue } from './shape';
 /** What a cut shows at one point. `solid` is the distance into tissue: negative in air or outside the head. */
 export interface Tissue { color: string; solid: number; part?: PartId }
 
+/** How far a selected part's color moves towards white: enough to notice, still the same color. */
+export const SELECTED_LIFT = 0.22;
 export const COLORS = {
-  LINING: '#d9837b', SKIN: '#e2bda5', FLESH: '#c98e7b', BONE: '#efe4c8', BRAIN: '#d3b3b3', TOOTH: '#fbf8ee', TONGUE: '#c4685f',
+  LINING: PARTS.cavity.color, SKIN: '#e2bda5', FLESH: '#c98e7b', BONE: '#efe4c8', BRAIN: '#d3b3b3', TOOTH: '#fbf8ee', TONGUE: '#c4685f',
   EYE_WHITE: '#f3f2ee', IRIS: '#5c7c93',
 } as const;
 const { LINING, SKIN, FLESH, BONE, BRAIN, TOOTH, TONGUE, EYE_WHITE, IRIS } = COLORS;
@@ -55,10 +57,7 @@ export function tissueAt(x: number, y: number, z: number): Tissue {
     for (const id of SOLID_PARTS) if (PARTS[id].field(x, y, z) < 0) return { color: PARTS[id].color, solid, part: id };
     if (PARTS.softPalate.field(x, y, z) < 0) return { color: PARTS.softPalate.color, solid, part: 'softPalate' };
     if (tongue(x, y, z) < 0) return { color: TONGUE, solid };
-    if (air < 1) {
-      const lined = space === 'cavity' || space === 'nasopharynx' || space === 'mouth';
-      return { color: lined ? LINING : PARTS[space].color, solid, part: space };
-    }
+    if (air < 1) return { color: PARTS[space].color, solid, part: space };
     if (eye(x, y, z) < 0) {
       const ax = Math.abs(x) - EYE.center[0];
       const isIris = z > EYE.center[2] + 9.6 && Math.hypot(ax, y - EYE.center[1]) < 6;

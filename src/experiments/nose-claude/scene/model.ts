@@ -5,7 +5,7 @@ import {
 import { AIR_PARTS, PARTS, SOLID_PARTS, type Part, type PartId } from '../anatomy/parts';
 import { smax, type Field } from '../anatomy/sdf';
 import { EYE, NECK_CUT, head, nostril, skin } from '../anatomy/shape';
-import { COLORS, nearestPart } from '../anatomy/tissue';
+import { COLORS, SELECTED_LIFT, nearestPart } from '../anatomy/tissue';
 import type { Axis } from './cut';
 import { surfaceNets, trim, withMirror, type Surface } from './surface-nets';
 
@@ -37,7 +37,7 @@ const build = (id: ModelPart): { cast: Surface; wall?: Surface } => {
   if (!joins) return { cast: finish(surface) };
   const open: Field = (x, y, z) => {
     // The skin mesh has its own lining just inside the nostril.
-    let d = Math.min(-0.6 - head(x, y, z), id === 'cavity' ? Math.max(nostril(x, y, z) - 1.2, y - 5, -4 - head(x, y, z)) : Infinity);
+    let d = Math.min(-0.6 - head(x, y, z), id === 'cavity' ? Math.max(nostril(x, y, z) - 1.2, y - 3, -1.6 - head(x, y, z)) : Infinity);
     for (const other of joins) d = Math.min(d, PARTS[other].field(x, y, z) + 0.15);
     return d;
   };
@@ -168,14 +168,13 @@ export class Model {
   paintWalls(selected?: PartId) {
     const color = new Color();
     const strong = new Color('#ffffff');
-    const lined = new Set<PartId | undefined>(['cavity', 'nasopharynx', 'mouth']);
     for (const { wall, wallOwners } of this.parts.values()) {
       if (!wall || !wallOwners) continue;
       const attribute = wall.geometry.getAttribute('color');
       wallOwners.forEach((owner, i) => {
         const isSelected = selected !== undefined && owner === selected;
-        color.set(!owner || lined.has(owner) && !isSelected ? COLORS.LINING : PARTS[owner].color);
-        if (isSelected) color.lerp(strong, 0.3);
+        color.set(!owner ? COLORS.LINING : PARTS[owner].color);
+        if (isSelected) color.lerp(strong, SELECTED_LIFT);
         attribute.setXYZ(i, color.r, color.g, color.b);
       });
       attribute.needsUpdate = true;

@@ -5,7 +5,7 @@
 import { AIR_PARTS, PARTS, PART_IDS, SOLID_PARTS, type Part, type PartId } from '../anatomy/parts';
 import type { Vec2, Vec3 } from '../anatomy/sdf';
 import * as s from '../anatomy/shape';
-import { COLORS } from '../anatomy/tissue';
+import { COLORS, SELECTED_LIFT } from '../anatomy/tissue';
 
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
 const vec = (v: readonly number[]) => `vec${v.length}(${v.map(f).join(', ')})`;
@@ -71,7 +71,8 @@ float near_${id}(vec3 p) {
 
 const index = (id: PartId) => PART_IDS.indexOf(id);
 const partColor = (id: PartId) => rgb(PARTS[id].color);
-const LINED: readonly PartId[] = ['cavity', 'nasopharynx', 'mouth'];
+/** Spaces lined with soft tissue; the others are hollows in bone. */
+const SOFT: readonly PartId[] = ['cavity', 'nasopharynx', 'mouth', 'eustachian', 'earCanal'];
 
 const anatomy = /* glsl */ `
 #define FAR 1e6
@@ -245,7 +246,7 @@ Tissue tissueAt(vec3 p) {
     float air = FAR, d;
     int space = -1;
     vec3 lining = LINING;
-    ${AIR_PARTS.map((id) => `d = near_${id}(p); if (d < air) { air = d; space = ${index(id)}; lining = ${LINED.includes(id) ? 'LINING' : partColor(id)}; }`).join('\n    ')}
+    ${AIR_PARTS.map((id) => `d = near_${id}(p); if (d < air) { air = d; space = ${index(id)}; lining = ${partColor(id)}; }`).join('\n    ')}
     float solid = min(depth, air);
     if (depth < 1.8) return Tissue(SKIN, solid, -1);
     ${[...SOLID_PARTS, 'softPalate' as const].map((id) => `if (near_${id}(p) < 0.0) return Tissue(${partColor(id)}, solid, ${index(id)});`).join('\n    ')}
@@ -256,7 +257,7 @@ Tissue tissueAt(vec3 p) {
       return Tissue(iris ? IRIS : EYE_WHITE, solid, -1);
     }
     bool hardPalate = abs(p.x) < 24.0 && p.y < 0.0 && p.y > -7.0 && p.z < 3.0 && p.z > -48.0;
-    bool sinus = ${[...LINED, 'eustachian' as const, 'earCanal' as const].map((id) => `space != ${index(id)}`).join(' && ')};
+    bool sinus = ${SOFT.map((id) => `space != ${index(id)}`).join(' && ')};
     if (hardPalate || air < (sinus ? 2.8 : 2.2) && p.y > 0.0 && p.z < 4.0 + clamp(p.y - 48.0, 0.0, 6.0)) return Tissue(BONE, solid, -1);
     float arch = abs(ellipsoid(vec3(p.x, 0.0, p.z), vec3(0.0, 0.0, -39.0), vec3(24.0, 1000.0, 41.5))) + max(-39.0 - p.z, 0.0);
     if (arch < 3.1 && p.y < -10.0 && p.y > -34.0) return Tissue(abs(p.y + 22.5) < 0.5 ? LINING : TOOTH, solid, -1);
@@ -293,7 +294,7 @@ void main() {
   for (int i = 0; i < ${samples}; i++) {
     Tissue t = tissueAt(vPoint + right * offsets[i].x + up * offsets[i].y);
     if (t.solid < -0.2) continue; // the face reaches a little into the air, to hide hairline gaps
-    sum += t.part >= 0 && t.part == selected ? mix(partColors[t.part], vec3(1.0), 0.45) : t.color;
+    sum += t.part >= 0 && t.part == selected ? mix(partColors[t.part], vec3(1.0), ${f(SELECTED_LIFT)}) : t.color;
     count += 1.0;
   }
   if (count < ${f(samples / 2)}) discard;

@@ -1,7 +1,7 @@
 import * as shape from './shape';
 import type { Box, Field } from './sdf';
 
-/** What each part is called, what it does, and its color. */
+/** What each part is called, what it does, and its color, which is the same in every view. */
 export interface Part {
   name: string;
   color: string;
@@ -28,7 +28,7 @@ const bounded = <T extends Record<string, Part>>(parts: T): T => {
 
 export const PARTS = bounded({
   cavity: {
-    name: 'Nasal cavity', color: '#4fa3d8', field: shape.cavity,
+    name: 'Nasal cavity', color: '#e09a92', field: shape.cavity,
     box: { min: [0, -16, -58], max: [16, 51, 29] }, mirror: true,
     text: 'The main passage: a tall, narrow slot on each side, about 7 cm from nostril to back. It runs straight back above the roof of your mouth, not up along the bridge.',
   },
@@ -53,7 +53,7 @@ export const PARTS = bounded({
     text: 'A small shelf, high and far back. The lining around it and on the roof carries your sense of smell.',
   },
   nasopharynx: {
-    name: 'Nasopharynx and throat', color: '#3c74b5', field: shape.nasopharynx,
+    name: 'Nasopharynx and throat', color: '#a3545c', field: shape.nasopharynx,
     box: { min: [-18, -87, -80], max: [18, 27, -48] },
     text: 'The single room behind the nose. Both sides open into it, then it turns down behind the soft palate to the throat.',
   },
