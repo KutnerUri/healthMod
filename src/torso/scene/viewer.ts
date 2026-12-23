@@ -3,7 +3,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PART_IDS, partAt, type PartId } from '../anatomy/parts';
 import { clamp, lerp, type Vec3 } from '../anatomy/shape';
 import { AXES, axisOf, type View } from './cut';
-import { Labels } from './labels';
+import type { Layer } from '../layers/layer';
+import { Labels, type Mark } from './labels';
 import { Model, styleOf, type Style } from './model';
 import { Overlay } from './overlay';
 import { Slice } from './slice';
@@ -19,8 +20,12 @@ export interface ViewState {
   names: boolean;
   hidden: ReadonlySet<PartId>;
   selected: readonly PartId[];
-  /** Shows the stomach with something in it. */
-  contents: boolean;
+  /** Parts to see into. They stay easy to see, but show what is inside them. */
+  clear?: readonly PartId[];
+  /** Names to show instead of the vertebrae and sides. */
+  marks?: readonly Mark[];
+  /** Ids of the added layers that are on. */
+  layers?: readonly string[];
 }
 /** Where the camera sits: a direction from the target, and how many mm around the target to fit. */
 export interface Shot {
@@ -70,18 +75,18 @@ export class Viewer {
   /** What is on screen now, which differs from `state` during a change. */
   private look?: Look;
   private styles: ReadonlyMap<PartId, Style> = new Map();
-  /** How clearly what is in the stomach shows. */
-  private full = 0;
+  /** How clearly each added layer shows. */
+  private shown: ReadonlyMap<string, number> = new Map();
   /** How far the body lies over, in radians. */
   private roll = 0;
-  private change?: { from: Look; styles: ReadonlyMap<PartId, Style>; full: number; start: number; duration: number };
+  private change?: { from: Look; styles: ReadonlyMap<PartId, Style>; shown: ReadonlyMap<string, number>; start: number; duration: number };
   private readonly overlay: Overlay;
   private glide?: { from: Vector3; fromTarget: Vector3; fromRoll: number; to: Place; turn: number; start: number; duration: number };
   private shot: Shot = SHOTS.whole;
   private touched = false;
   private queued = false;
 
-  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, surfaces: Surfaces, onPick: (id: PartId | undefined) => void, private readonly onTurn: (seen: string) => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, surfaces: Surfaces, onPick: (id: PartId | undefined) => void, private readonly onTurn: (seen: string) => void, private readonly layers: readonly Layer[] = []) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.model = new Model([this.slice.plane], surfaces);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -95,7 +100,7 @@ export class Viewer {
     fill.position.set(0.9, -0.3, 0.5);
     this.camera.add(key, fill);
     this.scene.add(this.camera, new AmbientLight('#ffffff', 0.5), new HemisphereLight('#ffffff', '#b59a90', 0.9));
-    this.scene.add(this.model.group, this.slice.mesh);
+    this.scene.add(this.model.group, this.slice.mesh, ...layers.map((layer) => layer.object));
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !this.calm.matches;
@@ -128,7 +133,7 @@ export class Viewer {
       this.glide = moves ? { from, fromTarget: this.controls.target.clone(), fromRoll: this.roll, to: place, turn, start: now, duration } : undefined;
       if (!moves) this.settle(place);
     }
-    this.change = moves && this.look ? { from: this.look, styles: this.styles, full: this.full, start: now, duration } : undefined;
+    this.change = moves && this.look ? { from: this.look, styles: this.styles, shown: this.shown, start: now, duration } : undefined;
     this.state = next;
     if (!this.change) this.look = lookOf(next);
     this.draw();
@@ -141,7 +146,8 @@ export class Viewer {
   warmUp() {
     this.controls.update();
     const half = new Map(PART_IDS.map((id) => [id, { solid: 0.5, seen: 1, glow: 0 }]));
-    this.model.poseWhole(0.5, half, 1);
+    this.model.poseWhole(0.5, half);
+    this.poseLayers('whole', 0, 0.5);
     this.renderer.render(this.scene, this.camera);
     this.overlay.keep();
     for (const axis of ['side', 'front', 'top'] as const) {
@@ -152,7 +158,8 @@ export class Viewer {
     }
     this.overlay.draw(0.5);
     this.slice.clear();
-    this.model.poseWhole(0.5, new Map(PART_IDS.map((id) => [id, { solid: 1, seen: 1, glow: 0 }])), 0);
+    this.model.poseWhole(0.5, new Map(PART_IDS.map((id) => [id, { solid: 1, seen: 1, glow: 0 }])));
+    this.poseLayers('whole', 0, 0);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -168,12 +175,15 @@ export class Viewer {
       const from = change?.styles.get(id), to = styleOf(id, state);
       return [id, from ? { solid: lerp(from.solid, to.solid, eased), seen: lerp(from.seen, to.seen, eased), glow: lerp(from.glow, to.glow, eased) } : to];
     }));
-    this.full = lerp(change?.full ?? Number(state.contents), Number(state.contents), eased);
-    this.model.contents.settle(this.roll);
+    this.shown = new Map(this.layers.map(({ id }) => {
+      const to = Number(state.layers?.includes(id) ?? false);
+      return [id, lerp(change?.shown.get(id) ?? to, to, eased)];
+    }));
 
     if (look.glass > 0) {
       this.slice.clear();
-      this.model.poseWhole(look.skin, this.styles, this.full);
+      this.model.poseWhole(look.skin, this.styles);
+      this.poseLayers('whole', now);
       this.renderer.render(this.scene, this.camera);
     }
     const axis = axisOf(look.view);
@@ -181,8 +191,17 @@ export class Viewer {
     if (look.glass > 0) this.overlay.keep();
     this.slice.set(axis, look.cut, state.selected);
     this.model.poseCut(axis, look.cut, state.hidden, state.selected);
+    this.poseLayers('cut', now);
     this.renderer.render(this.scene, this.camera);
     if (look.glass > 0) this.overlay.draw(look.glass);
+  }
+
+  private poseLayers(pass: 'whole' | 'cut', now: number, all?: number) {
+    for (const layer of this.layers) {
+      const shown = all ?? this.shown.get(layer.id) ?? 0;
+      layer.object.visible = shown > 0.01;
+      if (layer.object.visible) layer.update({ now, shown, pass, look: this.look ?? { view: 'whole', cut: 0, skin: GLASS_SKIN, glass: 1 }, roll: this.roll });
+    }
   }
 
   /** Where the camera goes for a shot on this screen. */
@@ -230,10 +249,10 @@ export class Viewer {
     this.paint(now);
     this.labels.update({
       camera: this.camera, width: this.size.x, height: this.size.y, view: state.view, cut: state.cut, hidden: state.hidden, selected: state.selected,
-      names: state.names, contents: state.contents, visible: !this.change && (state.skin < 1 || !!axisOf(state.view)),
+      names: state.names, marks: state.marks, visible: !this.change && (state.skin < 1 || !!axisOf(state.view)),
     });
     this.onTurn(describe(this.camera.position.clone().sub(this.controls.target), this.roll));
-    if (this.glide || this.change) this.draw();
+    if (this.glide || this.change || this.layers.some(({ id, moving }) => moving && this.shown.get(id))) this.draw();
   }
 
   /** Swings around the target, the short way, instead of cutting through the body. Long turns pull back a little on the way, to show where they go. */

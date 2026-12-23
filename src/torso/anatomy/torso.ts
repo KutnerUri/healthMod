@@ -168,6 +168,8 @@ const stomachBag = blend(10,
   tube([[58, 108, 12, 27], [66, 92, 24, 33], [68, 66, 46, 32], [54, 36, 68, 27], [24, 16, 82, 20], [0, 22, 82, 15], [-18, 34, 74, 11]]),
   tube([[21, 117, 24, 8], [33, 103, 22, 9], [48, 98, 18, 12]]),
 );
+/** The way food takes from the food pipe to the way out. */
+export const STOMACH_PATH: readonly Vec4[] = [[21, 119, 24, 7.5], [33, 104, 24, 9], [56, 90, 26, 24], [67, 66, 46, 30], [54, 36, 68, 27], [24, 16, 82, 20], [0, 22, 82, 15], [-20, 36, 72, 11]];
 /** Room inside the stomach, for what you eat and drink. */
 export const stomachRoom: Shape = grow(stomachBag, -3.5);
 /** From the stomach up. It passes in front of the aorta just above the diaphragm, and beside it higher up. */
@@ -193,16 +195,17 @@ const pouched = (points: readonly Vec4[]) => {
   }
   return polyline(path.map(([x, y, z, r], i): Vec4 => [x, y, z, r * (i % 4 < 2 ? 1.06 : 0.9)]));
 };
-export const colon: Shape = pouched([
+export const COLON_PATH: readonly Vec4[] = [
   [-86, -128, 48, 25], [-98, -100, 38, 26], [-101, -62, 28, 23], [-98, -30, 34, 22], [-86, -18, 58, 20], [-56, -34, 82, 19], [-14, -48, 91, 19], [32, -40, 90, 18], [70, -8, 78, 18],
-  [96, 34, 40, 18], [106, 36, 10, 17], [108, 4, 0, 15], [108, -50, 8, 14], [102, -100, 26, 14], [82, -132, 46, 15], [52, -138, 40, 16], [24, -150, 14, 16], [2, -178, -14, 17], [0, -214, -22, 17], [0, -244, -4, 11],
-]);
+  [96, 34, 40, 18], [106, 36, 10, 17], [108, 4, 0, 15], [106, -50, 11, 14], [97, -98, 32, 14], [82, -132, 46, 15], [52, -138, 40, 16], [24, -150, 14, 16], [2, -178, -14, 17], [0, -214, -22, 17], [0, -244, -4, 11],
+];
+export const colon: Shape = pouched(COLON_PATH);
 /** Folded back and forth, in two layers. Real loops are about ten times longer and never lie this neatly. */
 const loops = (): Vec4[] => {
   const points: Vec4[] = [];
-  const rows = [[-72, 88], [-72, 60], [-100, 60], [-100, 88], [-128, 84], [-128, 58], [-154, 62], [-154, 86]] as const;
+  const rows = [[-79, 88], [-72, 60], [-100, 60], [-100, 88], [-128, 84], [-128, 58], [-153, 74]] as const;
   rows.forEach(([y, z], row) => {
-    const wide = [70, 76, 66, 74, 64, 56, 48, 50][row];
+    const wide = [70, 74, 60, 64, 62, 47, 48][row];
     for (let i = 0; i <= 6; i++) {
       const x = (row % 2 ? -1 : 1) * lerp(wide, -wide, i / 6);
       points.push([x, y + 8 * Math.sin(i * 2.3 + row * 1.7), z + 5 * Math.cos(i * 1.9 + row * 2.6), 11.8]);
@@ -210,11 +213,14 @@ const loops = (): Vec4[] => {
   });
   return points;
 };
-export const smallIntestine: Shape = union(
-  tube([[-20, 36, 72, 11], [-46, 30, 52, 12], [-54, 6, 42, 13], [-52, -24, 40, 13], [-30, -40, 45, 12], [4, -40, 49, 11], [28, -18, 48, 11], [36, -6, 58, 11], [64, -14, 54, 11.5], [80, -30, 48, 11.5], [58, -40, 46, 11.5], [26, -34, 58, 11.5], [-4, -20, 66, 11.5], [-30, -14, 66, 11.5], [-22, 8, 72, 11], [6, 0, 76, 11], [40, -8, 66, 11], [66, -40, 66, 11.5], [70, -62, 84, 11.5]]),
-  tube(loops(), 3),
-  tube([[-50, -157, 86, 11.5], [-66, -150, 74, 10], [-76, -134, 58, 9]]),
-);
+/** The first part, bent around the head of the pancreas. */
+export const DUODENUM_PATH: readonly Vec4[] = [[-20, 36, 72, 11], [-34, 49, 58, 11], [-52, 38, 40, 12], [-55, 8, 38, 13], [-52, -24, 40, 13], [-30, -40, 45, 12], [4, -40, 49, 11], [28, -18, 48, 11]];
+/** The rest, down to where it joins the large intestine. */
+export const SMALL_INTESTINE_PATH: readonly Vec4[] = [
+  [28, -18, 48, 11], [36, -6, 58, 11], [64, -14, 54, 11.5], [80, -30, 48, 11.5], [58, -40, 46, 11.5], [26, -34, 58, 11.5], [-4, -20, 66, 11.5], [-30, -14, 66, 11.5], [-24, 4, 70, 11], [6, -9, 73, 11], [38, -14, 64, 11], [62, -40, 58, 11.5],
+  ...loops(), [-62, -149, 72, 10.5], [-71, -142, 66, 9],
+];
+export const smallIntestine: Shape = union(tube(DUODENUM_PATH), tube(SMALL_INTESTINE_PATH, 3));
 
 // Breathing
 

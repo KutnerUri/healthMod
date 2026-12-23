@@ -1,0 +1,18 @@
+/* Names and rulers on the torso. The layer has to cover the canvas, inside a positioned box. */
+.torso-labels { position: absolute; inset: 0; pointer-events: none; }
+.torso-labels .tag {
+  position: absolute; top: 0; left: 0; pointer-events: auto; cursor: pointer; white-space: nowrap;
+  font: 600 11px/1 inherit; font-family: inherit; color: #1d1b19; background: rgba(255, 255, 255, 0.9);
+  border: 0; border-radius: 99px; padding: 5px 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+@media (prefers-reduced-motion: no-preference) { .torso-labels .tag { animation: torso-tag-appear 0.3s; } }
+@keyframes torso-tag-appear { from { opacity: 0; } }
+.torso-labels .tag::before {
+  content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); margin-right: 5px;
+}
+.torso-labels .tag.landmark { background: rgba(255, 255, 255, 0.65); font-weight: 500; pointer-events: none; }
+.torso-labels .tag.on, .torso-labels .tag.ruler { background: #1d1b19; color: #fff; }
+.torso-labels .tag.ruler { font-size: 13px; pointer-events: none; }
+.torso-labels .tag.ruler::before, .torso-labels .tag.landmark::before { display: none; }
+.torso-labels svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.torso-labels line { stroke: #1d1b19; stroke-width: 2.5; stroke-dasharray: 5 4; }

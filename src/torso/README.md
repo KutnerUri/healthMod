@@ -1,0 +1,47 @@
+# Torso
+
+A 3D body with its organs, for any page to use. `/organs/` is the first one.
+
+```ts
+import '../../torso/labels.css';
+import { SHOTS, StomachContents, mountTorso } from '../../torso';
+
+const viewer = await mountTorso({ canvas, labels, layers: [new StomachContents()] });
+viewer.show({ view: 'whole', cut: 0, skin: 0.35, names: true, hidden: new Set(), selected: ['stomach'],
+  clear: ['stomach'], layers: ['stomach contents'] }, { shot: SHOTS.whole });
+```
+
+The page needs a `<canvas>` with a size, and an empty `<div class="torso-labels">` over it.
+Each `show` describes the whole picture. With `animate: true`, the viewer finds its own way there.
+
+## What is in it
+
+| Folder | What it does |
+| --- | --- |
+| `anatomy/` | Shapes, sizes and positions in mm. No drawing. `gut.ts` is the way food goes, as one path. |
+| `scene/` | Draws it: cuts, glass, camera moves, names. |
+| `layers/` | Things added to the body. `layer.ts` says what one is; `stomach-contents.ts` is an example. |
+| `test/` | Checks the anatomy against the numbers in `ideas/organs-3d.md`. |
+
++x is the person's left, +y is up, +z is the front, and 0 is the middle of the second lumbar vertebra.
+
+## Adding to it
+
+Import only from `index.ts`, and keep what belongs to one experience in its own folder.
+
+- **Something that moves in the body** is a `Layer`: a three.js object, and an `update` that places it.
+  Set `moving` if it changes by itself. `GUT[i].at(t)` gives a point in the gut and its radius.
+- **A tour, buttons or text** belong to the experience. See `src/experiments/organs/`.
+- **A new or changed organ** belongs here. It changes every page that shows the body.
+
+## When several people or agents work at once
+
+- One at a time changes `src/torso/`, in a small commit of its own. Others only add to their own experience.
+- Add rather than rename. What `index.ts` exports is a promise to the other pages.
+- After a change here, run `bun test src/torso` and look at every page that uses it.
+- Need something that is missing? Make it in your experience first, and move it here once it works.
+
+## Limits
+
+One average adult lying on their back. The small intestine is drawn about ten times too short, so movement in
+it needs its own scale of time and distance. Organs do not change shape.

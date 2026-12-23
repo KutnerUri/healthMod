@@ -1,6 +1,4 @@
-import type { PartId } from './anatomy/parts';
-import type { View } from './scene/cut';
-import type { Shot } from './scene/viewer';
+import type { Mark, PartId, Shot, View } from '../../torso';
 
 export interface Step {
   title: string;
@@ -12,7 +10,7 @@ export interface Step {
   /** Parts left out of a whole view, besides the back muscles. */
   without?: readonly PartId[];
   /** Shows the stomach with something in it. */
-  contents?: boolean;
+  fed?: boolean;
   shot?: Shot;
 }
 
@@ -22,6 +20,9 @@ const KIDNEYS = ['leftKidney', 'rightKidney'] as const satisfies readonly PartId
 const UNDER_THE_DOME = ['ribs', 'lungs', 'diaphragm'] as const satisfies readonly PartId[];
 /** Leaves the stomach in view, with the liver and heart to show which way is which. */
 const AROUND_THE_STOMACH = [...UNDER_THE_DOME, 'spine', 'aorta', 'cava', 'windpipe', 'pancreas', 'smallIntestine', 'colon', ...KIDNEYS] as const satisfies readonly PartId[];
+
+/** Names the ways in and out of the stomach, while it has something in it. */
+export const OPENINGS: readonly Mark[] = [{ text: 'Food pipe', at: [7, 165, 6] }, { text: 'Way in', at: [23, 115, 24] }, { text: 'Way out', at: [-18, 34, 74] }];
 
 /** The guided path. Each step answers one question. */
 export const TOUR: readonly Step[] = [
@@ -80,13 +81,13 @@ export const TOUR: readonly Step[] = [
   {
     title: 'Lying on your left side',
     text: 'What you ate settles in the wide end, below the way in from the food pipe. In a sleep study of people checked for reflux, acid that did come up also cleared fastest on this side.',
-    view: 'whole', selected: ['stomach'], without: AROUND_THE_STOMACH, contents: true,
+    view: 'whole', selected: ['stomach'], without: AROUND_THE_STOMACH, fed: true,
     shot: { from: [0.05, 0.05, 1], target: [15, 95, 20], radius: 185, roll: 90 },
   },
   {
     title: 'Lying on your right side',
     text: 'Now the way in is at the bottom, and the contents press against it. A ring of muscle normally holds it shut, but if it lets some through, you may feel heartburn.',
-    view: 'whole', selected: ['stomach'], without: AROUND_THE_STOMACH, contents: true,
+    view: 'whole', selected: ['stomach'], without: AROUND_THE_STOMACH, fed: true,
     shot: { from: [0.05, 0.05, 1], target: [15, 95, 20], radius: 185, roll: -90 },
   },
   {

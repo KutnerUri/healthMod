@@ -1,20 +1,11 @@
 import {
-  BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, ShaderMaterial, type Plane,
+  BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, ShaderMaterial, type Plane,
 } from 'three';
 import { PART_IDS, partOf, type PartId } from '../anatomy/parts';
 import { COLORS } from '../anatomy/tissue';
-import { Contents } from './contents';
 import { AXES, type Axis, type View } from './cut';
-import type { Surface } from './surface-nets';
+import { toGeometry } from './geometry';
 import type { Surfaces } from './surfaces';
-
-const toGeometry = ({ positions, normals, indices }: Surface) => {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new BufferAttribute(normals, 3));
-  geometry.setIndex(new BufferAttribute(indices, 1));
-  return geometry;
-};
 
 /** How see-through something is: `glass` shows only its outline, for `solid` 0 up to 1. */
 const GLASS_ALPHA = /* glsl */ `
@@ -82,7 +73,6 @@ interface PartMesh { mesh: Mesh<BufferGeometry, MeshStandardMaterial>; solid: { 
 /** All surfaces of the body, and how they look whole and cut. */
 export class Model {
   readonly group = new Group();
-  readonly contents: Contents;
   private readonly parts = new Map<PartId, PartMesh>();
   private readonly skin: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly skinDepth: Mesh;
@@ -95,7 +85,6 @@ export class Model {
       this.parts.set(id, { mesh, solid, seen });
       this.group.add(mesh);
     }
-    this.contents = new Contents(toGeometry(surfaces.get('contents')!));
     const geometry = toGeometry(surfaces.get('skin')!);
     this.skin = new Mesh(geometry, skinMaterial());
     this.skin.material.clippingPlanes = clip;
@@ -103,17 +92,16 @@ export class Model {
     // Drawn just before the skin and invisibly, so only the nearest layer of glass shows.
     this.skinDepth = new Mesh(geometry, new MeshStandardMaterial({ colorWrite: false, transparent: true, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
     this.skinDepth.renderOrder = 10;
-    this.group.add(this.skin, this.skinDepth, this.contents.mesh);
+    this.group.add(this.skin, this.skinDepth);
   }
 
-  /** The whole body. `full` is how clearly what is in the stomach shows. */
-  poseWhole(skin: number, styles: ReadonlyMap<PartId, Style>, full: number) {
+  /** The whole body. */
+  poseWhole(skin: number, styles: ReadonlyMap<PartId, Style>) {
     for (const [id, part] of this.parts) {
       const style = styles.get(id)!;
       part.mesh.visible = skin < 1 && style.seen > 0.01;
       this.applyStyle(part, style);
     }
-    this.contents.show(skin < 1 ? full : 0);
     this.setSkin(skin);
   }
 
@@ -128,7 +116,6 @@ export class Model {
       part.mesh.visible = long || ghost;
       this.applyStyle(part, { solid: ghost ? 0 : 1, seen: 1, glow: Number(chosen) }, ghost);
     }
-    this.contents.show(0);
     this.setSkin(1);
   }
 
@@ -158,9 +145,8 @@ export class Model {
 }
 
 /** How a part should look in the whole body, given what is selected. */
-export function styleOf(id: PartId, { hidden, selected, view, contents }: { hidden: ReadonlySet<PartId>; selected: readonly PartId[]; view: View; contents: boolean }): Style {
+export function styleOf(id: PartId, { hidden, selected, view, clear = [] }: { hidden: ReadonlySet<PartId>; selected: readonly PartId[]; view: View; clear?: readonly PartId[] }): Style {
   const chosen = selected.includes(id);
   const keepsBody = !selected.length || chosen || (BONES.includes(id) && !(view !== 'behind' && id === 'ribs'));
-  // A stomach with something in it has to be see-through.
-  return { solid: contents && id === 'stomach' ? 0.22 : Number(keepsBody), seen: Number(!hidden.has(id)), glow: Number(chosen) };
+  return { solid: clear.includes(id) ? 0.22 : Number(keepsBody), seen: Number(!hidden.has(id)), glow: Number(chosen) };
 }

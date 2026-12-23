@@ -1,0 +1,42 @@
+/**
+ * A 3D model of the torso and its organs, for any experience to use. Start with `mountTorso`.
+ * See README.md for how to add to it.
+ */
+import type { PartId } from './anatomy/parts';
+import type { Layer } from './layers/layer';
+import { buildSurfaces } from './scene/surfaces';
+import { Viewer } from './scene/viewer';
+
+export { GUT, type GutSection } from './anatomy/gut';
+export { depthAt, heightsOf, levelAt, middleOf } from './anatomy/measure';
+export { PART_IDS, distanceTo, partAt, partOf, type Part, type PartId } from './anatomy/parts';
+export type { Vec3, Vec4 } from './anatomy/shape';
+export type { Layer, LayerFrame } from './layers/layer';
+export { StomachContents } from './layers/stomach-contents';
+export { AXES, axisOf, type Axis, type View } from './scene/cut';
+export type { Mark } from './scene/labels';
+export { SHOTS, type Shot, type Viewer, type ViewState } from './scene/viewer';
+
+export interface TorsoOptions {
+  canvas: HTMLCanvasElement;
+  /** An empty element of the class `torso-labels` that covers the canvas. Names and rulers go in it. */
+  labels: HTMLElement;
+  /** Someone tapped a part, or nothing. */
+  onPick?: (id: PartId | undefined) => void;
+  /** Says in words where the body is seen from, such as "Seen from the back". */
+  onTurn?: (seen: string) => void;
+  layers?: readonly Layer[];
+}
+
+/** Builds the body in the background, which takes a few seconds, and readies it for `viewer.show`. */
+export async function mountTorso({ canvas, labels, onPick = () => {}, onTurn = () => {}, layers }: TorsoOptions): Promise<Viewer> {
+  const surfaces = await buildSurfaces().catch((cause) => { throw new Error('The model could not be built. Try to reload the page.', { cause }); });
+  let viewer: Viewer;
+  try {
+    viewer = new Viewer(canvas, labels, surfaces, onPick, onTurn, layers);
+  } catch (cause) {
+    throw new Error('This page needs WebGL, which your browser could not start.', { cause });
+  }
+  viewer.warmUp();
+  return viewer;
+}
