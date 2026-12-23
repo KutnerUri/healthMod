@@ -215,9 +215,9 @@ export const windpipe: Shape = union(
   tube([[-1, 252, 6, 7], [-20, 234, 2, 6.5], [-44, 218, -6, 5]]),
   tube([[-1, 252, 6, 7], [22, 236, 4, 6], [50, 216, -6, 5]]),
 );
-export const lungs: Shape = overlap(8,
+export const lungs: Shape = overlap(16,
   without(16, // the notch that leaves the heart uncovered
-    without(7, overlap(30, grow(CAVITY, -3), bothSides(below([-1, 0, 0], -10))), grow(DOME, 4.5)),
+    without(16, overlap(30, grow(CAVITY, -3), bothSides(below([-1, 0, 0], -10))), grow(DOME, 4.5)),
     ellipsoid([22, 172, 94], [46, 44, 34]),
   ),
   below([0, -1, 0.2], -78),

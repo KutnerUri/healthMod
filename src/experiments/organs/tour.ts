@@ -67,7 +67,7 @@ export const TOUR: readonly Step[] = [
   {
     title: 'Right under the dome',
     text: 'The liver fills the upper right, with the gallbladder below it. The stomach and, further back, the spleen share the upper left.',
-    view: 'whole', selected: ['liver', 'gallbladder', 'stomach', 'spleen'], without: ['ribs', 'lungs'],
+    view: 'whole', selected: ['liver', 'gallbladder', 'stomach', 'spleen'], without: ['ribs', 'lungs', 'diaphragm'],
     shot: { from: [0.2, 0.1, 1], target: [0, 80, 10], radius: 185 },
   },
   {

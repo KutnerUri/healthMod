@@ -1,6 +1,7 @@
 import { depthAt, heightsOf, levelAt, middleOf } from './anatomy/measure';
 import { PART_IDS, partOf, type PartId } from './anatomy/parts';
 import { AXES, axisOf, type View } from './scene/cut';
+import { buildSurfaces } from './scene/surfaces';
 import { SHOTS, Viewer, type ViewState } from './scene/viewer';
 import { TOUR } from './tour';
 
@@ -22,15 +23,19 @@ const facts = (id: PartId) => {
   return depth ? `${level}. At its middle, ${cm(depth.behind)} from the back and ${cm(depth.inFront)} from the front.` : `${level}.`;
 };
 
-export function start() {
+export async function start() {
   const slider = $<HTMLInputElement>('slider');
   const views = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')];
   let step: number | undefined = 0;
   let state: ViewState = { view: 'behind', cut: 0, skin: SKIN_AT_FIRST, names: true, hidden: new Set(HIDDEN_AT_FIRST), selected: [] };
 
+  const surfaces = await buildSurfaces().catch((error) => {
+    $('loading').textContent = 'The model could not be built. Try to reload the page.';
+    throw error;
+  });
   let viewer: Viewer;
   try {
-    viewer = new Viewer($<HTMLCanvasElement>('scene'), $('labels'), pick);
+    viewer = new Viewer($<HTMLCanvasElement>('scene'), $('labels'), surfaces, pick);
   } catch (error) {
     $('loading').textContent = 'This page needs WebGL, which your browser could not start.';
     throw error;

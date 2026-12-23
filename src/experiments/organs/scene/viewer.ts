@@ -7,6 +7,7 @@ import { Dissolve } from './dissolve';
 import { Labels } from './labels';
 import { Model } from './model';
 import { Slice } from './slice';
+import type { Surfaces } from './surfaces';
 import { SLIDE_MS, between, dissolves, type Look } from './transition';
 
 export interface ViewState {
@@ -43,7 +44,7 @@ export class Viewer {
   private readonly camera = new PerspectiveCamera(FOV, 1, 40, 6000);
   private readonly controls: OrbitControls;
   private readonly slice = new Slice();
-  private readonly model = new Model([this.slice.plane]);
+  private readonly model: Model;
   private readonly labels: Labels;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly size = new Vector2();
@@ -60,8 +61,9 @@ export class Viewer {
   private queued = false;
   private lastFrame = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, onPick: (id: PartId | undefined) => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, surfaces: Surfaces, onPick: (id: PartId | undefined) => void) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.model = new Model([this.slice.plane], surfaces);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.localClippingEnabled = true;
     this.dissolve = new Dissolve(this.renderer);
@@ -114,7 +116,7 @@ export class Viewer {
     const axis = axisOf(look.view);
     if (axis) this.slice.set(axis, look.cut, state.selected);
     else this.slice.clear();
-    this.model.show({ view: look.view, skin: look.skin, hidden: state.hidden, selected: state.selected });
+    this.model.show({ view: look.view, at: look.cut, skin: look.skin, hidden: state.hidden, selected: state.selected });
   }
 
   /** Moves the camera. `atOnce` skips the glide, as do a dissolve and a reduced-motion setting. */

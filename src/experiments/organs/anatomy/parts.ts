@@ -93,11 +93,11 @@ export const PARTS = {
     text: 'Low, right behind the pubic bone, about half full here. It rises toward the belly button as it fills.',
   },
   liver: {
-    name: 'Liver', color: '#8f3f2e', shape: t.liver, cell: 2.8,
+    name: 'Liver', color: '#8f3f2e', shape: t.liver, cell: 2.2,
     text: 'The largest organ inside you, about 1.5 kg. It fills the upper right, almost all of it behind the ribs.',
   },
   lungs: {
-    name: 'Lungs', color: '#e8a7a5', shape: t.lungs, spread: true, cell: 3,
+    name: 'Lungs', color: '#e8a7a5', shape: t.lungs, spread: true, cell: 2.4,
     text: 'They reach from just above the collarbones down to T12 at the back, close to the tops of the kidneys.',
   },
   muscles: {
@@ -127,7 +127,8 @@ export function distanceTo(id: PartId, x: number, y: number, z: number) {
   const index = PART_IDS.indexOf(id);
   const own = near(shapes[index], x, y, z);
   if (own > NEAR) return own;
-  let others = Infinity;
+  // Parts further off than this leave the result as it is, so they need no work.
+  let others = GAP + EDGE - own;
   for (let i = 0; i < index; i++) if (gapTo(shapes[i].box, x, y, z) < others) others = Math.min(others, near(shapes[i], x, y, z));
   return smax(own, GAP - others, EDGE);
 }

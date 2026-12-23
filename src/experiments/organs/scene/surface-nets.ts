@@ -1,4 +1,4 @@
-import type { Box, Field } from '../anatomy/shape';
+import { clamp, type Box, type Field } from '../anatomy/shape';
 
 export interface Surface { positions: Float32Array; normals: Float32Array; indices: Uint32Array }
 
@@ -14,7 +14,7 @@ export function surfaceNets(field: Field, box: Box, cell: number): Surface {
 
   // Sample in blocks: where the middle of a block is far from the surface, one sample fills it all.
   const values = new Float32Array(nx * ny * nz);
-  const far = BLOCK * cell * 1.5;
+  const far = BLOCK * cell * 0.9;
   for (let bk = 0; bk < nz; bk += BLOCK)
     for (let bj = 0; bj < ny; bj += BLOCK)
       for (let bl = 0; bl < nx; bl += BLOCK) {
@@ -83,6 +83,10 @@ export function surfaceNets(field: Field, box: Box, cell: number): Surface {
     const gx = a - b - c + d, gy = -a - b + c + d, gz = -a + b - c + d;
     const length = Math.hypot(gx, gy, gz) || 1;
     normals[i] = gx / length; normals[i + 1] = gy / length; normals[i + 2] = gz / length;
+    // The average of a cell's crossings is a little off the surface. Move it on, or thin edges look frayed.
+    const steepness = Math.max(length / (4 * e), 0.5);
+    const off = clamp((a + b + c + d) / 4 / steepness, -e, e);
+    for (let n = 0; n < 3; n++) positions[i + n] -= normals[i + n] * off;
   }
   return { positions: new Float32Array(positions), normals, indices: new Uint32Array(indices) };
 }

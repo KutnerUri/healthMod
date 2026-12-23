@@ -1,12 +1,11 @@
 import {
   BufferAttribute, BufferGeometry, Color, FrontSide, Group, Mesh, MeshStandardMaterial, ShaderMaterial, type Plane,
 } from 'three';
-import { PART_IDS, distanceTo, partOf, type PartId } from '../anatomy/parts';
+import { PART_IDS, partOf, type PartId } from '../anatomy/parts';
 import { COLORS } from '../anatomy/tissue';
-import { grow } from '../anatomy/shape';
-import { body } from '../anatomy/torso';
-import type { View } from './cut';
-import { surfaceNets, type Surface } from './surface-nets';
+import { AXES, axisOf, type View } from './cut';
+import type { Surface } from './surface-nets';
+import type { Surfaces } from './surfaces';
 
 const toGeometry = ({ positions, normals, indices }: Surface) => {
   const geometry = new BufferGeometry();
@@ -78,16 +77,14 @@ export class Model {
   private readonly skin: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly skinDepth: Mesh;
 
-  constructor(private readonly clip: Plane[]) {
+  constructor(private readonly clip: Plane[], surfaces: Surfaces) {
     for (const id of PART_IDS) {
-      const { shape, color, cell = 2.4 } = partOf(id);
       const solid = { value: 1 };
-      const field = (x: number, y: number, z: number) => distanceTo(id, x, y, z);
-      const mesh = new Mesh(toGeometry(surfaceNets(field, grow(shape, 2 * cell).box, cell)), partMaterial(color, solid));
+      const mesh = new Mesh(toGeometry(surfaces.get(id)!), partMaterial(partOf(id).color, solid));
       this.parts.set(id, { mesh, solid, wanted: 1 });
       this.group.add(mesh);
     }
-    const geometry = toGeometry(surfaceNets(body.at, grow(body, 10).box, 4.5));
+    const geometry = toGeometry(surfaces.get('skin')!);
     this.skin = new Mesh(geometry, skinMaterial());
     this.skin.material.clippingPlanes = clip;
     this.skin.renderOrder = 11;
@@ -97,14 +94,16 @@ export class Model {
     this.group.add(this.skin, this.skinDepth);
   }
 
-  show({ view, skin, hidden, selected }: { view: View; skin: number; hidden: ReadonlySet<PartId>; selected: readonly PartId[] }) {
-    const cut = view !== 'whole' && view !== 'behind';
+  show({ view, at, skin, hidden, selected }: { view: View; at: number; skin: number; hidden: ReadonlySet<PartId>; selected: readonly PartId[] }) {
+    const axis = axisOf(view);
+    const cut = axis !== undefined;
     for (const [id, part] of this.parts) {
       const { mesh } = part;
       const chosen = selected.includes(id);
       const long = view === 'front' && LONG.includes(id) && !hidden.has(id);
-      // In a cut, the rest of a selected part shows through as an outline.
-      const ghost = cut && !long && chosen;
+      // Where a cut passes through a selected part, the rest of it shows as an outline.
+      const { min, max } = partOf(id).shape.box;
+      const ghost = axis !== undefined && !long && chosen && min[AXES[axis].normal] < at && at < max[AXES[axis].normal];
       mesh.visible = cut ? long || ghost : skin < 1 && !hidden.has(id);
       const keepsBody = !selected.length || chosen || (BONES.includes(id) && !(view === 'whole' && id === 'ribs'));
       part.wanted = ghost ? 0 : keepsBody || long ? 1 : 0;

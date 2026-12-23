@@ -34,7 +34,7 @@ is how the scans were made. Standing up moves the organs down, by about one vert
 | Depth of the middle, from the back | 7.0 cm left, 7.2 cm right | ±1.1 cm; 167 adults, CT, at the hilum | [Kidney depth, 2022][depth] |
 | The same, another group | 6.8 cm left, 7.0 cm right | ±1 cm; 167 kidney donors, CT | [Renal depth, 2017][depth17] |
 | Body thickness at that level | 21.3 cm | 14.7 to 29.5 cm; same adults as the first row | [Kidney depth, 2022][depth] |
-| Skin to the kidney's surface | 3.5 cm left, 3.7 cm right | ±1 cm; ultrasound, shortest path, probe pressing in | [Ultrasound study][cortex] |
+| Skin to the kidney's surface | 3.5 cm left, 3.7 cm right | ±1 cm; ultrasound, shortest path | [Ultrasound study][cortex] |
 | Length | 109 mm right, 111 mm left | ±12 mm; 1,040 adults, CT | [Glodny 2009][size] |
 | Width, thickness | 48 mm, 44 mm | ±2 mm; CT study of adults in Karachi | [Kidney size on CT][karachi] |
 | Top | T12 | T11 to upper L3 in 100 scans | [Indian CT study][india], [Anatomy Atlases][aa-kidney] |
@@ -79,7 +79,7 @@ is how the scans were made. Standing up moves the organs down, by about one vert
 
 - **Kidney middle, L1 or L2.** Many textbooks say L1. CT of living adults says L2 is the most common.
 - **Kidney depth.** "Depth" usually means the middle of the kidney, about 7 cm. The 3.5 cm figures measure to
-  the surface, along the shortest path, with an ultrasound probe pressing the skin in.
+  the surface, along the shortest path, by ultrasound.
 - **11th rib behind the left kidney.** Standard in textbooks, true in only 28% of CT scans.
 - **Which end is further back.** One Radiopaedia revision says the top is further forward. Surgical reviews
   and the largest CT study say the top is further back, as modeled.
