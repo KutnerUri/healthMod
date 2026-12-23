@@ -14,6 +14,12 @@ viewer.show({ view: 'whole', cut: 0, skin: 0.35, names: true, hidden: new Set(),
 The page needs a `<canvas>` with a size, and an empty `<div class="torso-labels">` over it.
 Each `show` describes the whole picture. With `animate: true`, the viewer finds its own way there.
 
+## Three levels
+
+1. **The body**: what is where. `anatomy/`, no drawing.
+2. **The view**: which cut, which parts are solid, see-through or hidden, and how the camera gets there. `scene/`.
+3. **The experience**: words, buttons and guides. In `src/experiments/`, and only that part differs per page.
+
 ## What is in it
 
 | Folder | What it does |

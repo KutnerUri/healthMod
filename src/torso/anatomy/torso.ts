@@ -224,10 +224,11 @@ export const smallIntestine: Shape = union(tube(DUODENUM_PATH), tube(SMALL_INTES
 
 // Breathing
 
+/** It bends a little to the right, around the arch of the aorta. */
 export const windpipe: Shape = union(
-  tube([[0, 382, 28, 8.5], [0, 320, 14, 8.5], [-1, 250, 6, 8.5]]),
-  tube([[-1, 252, 6, 7], [-20, 234, 2, 6.5], [-44, 218, -6, 5]]),
-  tube([[-1, 252, 6, 7], [22, 236, 4, 6], [50, 216, -6, 5]]),
+  tube([[0, 382, 28, 8.5], [0, 320, 14, 8.5], [-9, 285, 5, 8.5], [-13, 252, 0, 8.5]]),
+  tube([[-13, 254, 0, 7], [-28, 236, -2, 6.5], [-46, 218, -6, 5]]),
+  tube([[-13, 254, 0, 7], [4, 240, 3, 6], [27, 226, 9, 5.5], [50, 216, 3, 5]]),
 );
 export const lungs: Shape = overlap(16,
   without(16, // the notch that leaves the heart uncovered

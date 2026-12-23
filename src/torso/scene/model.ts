@@ -145,8 +145,8 @@ export class Model {
 }
 
 /** How a part should look in the whole body, given what is selected. */
-export function styleOf(id: PartId, { hidden, selected, view, clear = [] }: { hidden: ReadonlySet<PartId>; selected: readonly PartId[]; view: View; clear?: readonly PartId[] }): Style {
+export function styleOf(id: PartId, { hidden, selected, view, clear = [], solid = [] }: { hidden: ReadonlySet<PartId>; selected: readonly PartId[]; view: View; clear?: readonly PartId[]; solid?: readonly PartId[] }): Style {
   const chosen = selected.includes(id);
   const keepsBody = !selected.length || chosen || (BONES.includes(id) && !(view !== 'behind' && id === 'ribs'));
-  return { solid: clear.includes(id) ? 0.22 : Number(keepsBody), seen: Number(!hidden.has(id)), glow: Number(chosen) };
+  return { solid: clear.includes(id) ? 0.22 : Number(keepsBody || solid.includes(id)), seen: Number(!hidden.has(id)), glow: Number(chosen) };
 }

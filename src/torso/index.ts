@@ -15,6 +15,7 @@ export type { Layer, LayerFrame } from './layers/layer';
 export { StomachContents } from './layers/stomach-contents';
 export { AXES, axisOf, type Axis, type View } from './scene/cut';
 export type { Mark } from './scene/labels';
+export { styleOf } from './scene/model';
 export { SHOTS, type Shot, type Viewer, type ViewState } from './scene/viewer';
 
 export interface TorsoOptions {

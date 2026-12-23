@@ -22,6 +22,8 @@ export interface ViewState {
   selected: readonly PartId[];
   /** Parts to see into. They stay easy to see, but show what is inside them. */
   clear?: readonly PartId[];
+  /** Parts that stay solid while something else is selected. */
+  solid?: readonly PartId[];
   /** Names to show instead of the vertebrae and sides. */
   marks?: readonly Mark[];
   /** Ids of the added layers that are on. */
