@@ -112,8 +112,12 @@ around][ivc-ring]. A set of [95 livers][ivc-95] shows every stage from partly to
 
 ## What you can do with it
 
-Turn and zoom, look from the front or back, cut from the side, front or top, tap a part for its name and
-depth, hide parts, and follow a tour that starts with the kidneys.
+Start from the front and pick a guide: heart, lungs, stomach & gut, liver or kidneys, or all levels from top to
+bottom. Or turn and zoom, cut from the side, front or top, tap a part for its name and depth, and hide parts.
+The ribs cover a lot, so they have their own control: solid, see-through or off.
+
+The gut guide counts the liver, gallbladder and pancreas as helpers of digestion. The spleen is a neighbor: it
+[filters blood and fights infection][spleen-job]. The [left lung][lungs] has two lobes and a notch for the heart.
 
 ## Rules
 
@@ -160,4 +164,6 @@ depth, hide parts, and follow a tour that starts with the kidneys.
 [sleep-review]: https://pmc.ncbi.nlm.nih.gov/articles/PMC10643078/
 [ivc-ring]: https://pmc.ncbi.nlm.nih.gov/articles/PMC1167633
 [ivc-95]: https://pmc.ncbi.nlm.nih.gov/articles/PMC5028591
+[spleen-job]: https://www.merckmanuals.com/home/blood-disorders/spleen-disorders/overview-of-the-spleen
+[lungs]: https://med.libretexts.org/Bookshelves/Anatomy_and_Physiology/Human_Anatomy_(OERI)/20%3A_Respiratory_System/20.03%3A_The_Lungs
 [vertebrae]: https://doi.org/10.1038/s41598-025-05091-0
