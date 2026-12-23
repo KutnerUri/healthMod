@@ -2,6 +2,7 @@
  * A 3D model of the torso and its organs, for any experience to use. Start with `mountTorso`.
  * See README.md for how to add to it.
  */
+import type { Insets } from '../explorer/explorer';
 import type { PartId } from './anatomy/parts';
 import type { Layer } from './layers/layer';
 import { buildSurfaces } from './scene/surfaces';
@@ -24,17 +25,19 @@ export interface TorsoOptions {
   labels: HTMLElement;
   /** Someone tapped a part, or nothing. */
   onPick?: (id: PartId | undefined) => void;
-  /** Says in words where the body is seen from, such as "Seen from the back". */
-  onTurn?: (seen: string) => void;
+  /** Says in words where the body is seen from, such as "Seen from the back", and whether the visitor turned it since the last shot. */
+  onTurn?: (seen: string, byVisitor: boolean) => void;
+  /** Room at the edges of the canvas that is covered by controls, in pixels. The body is centered in the rest. */
+  insets?: () => Insets;
   layers?: readonly Layer[];
 }
 
 /** Builds the body in the background, which takes a few seconds, and readies it for `viewer.show`. */
-export async function mountTorso({ canvas, labels, onPick = () => {}, onTurn = () => {}, layers }: TorsoOptions): Promise<Viewer> {
+export async function mountTorso({ canvas, labels, onPick = () => {}, onTurn = () => {}, insets, layers }: TorsoOptions): Promise<Viewer> {
   const surfaces = await buildSurfaces().catch((cause) => { throw new Error('The model could not be built. Try to reload the page.', { cause }); });
   let viewer: Viewer;
   try {
-    viewer = new Viewer(canvas, labels, surfaces, onPick, onTurn, layers);
+    viewer = new Viewer(canvas, labels, surfaces, onPick, onTurn, layers, insets);
   } catch (cause) {
     throw new Error('This page needs WebGL, which your browser could not start.', { cause });
   }

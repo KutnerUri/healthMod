@@ -54,7 +54,7 @@ export const PARTS = {
   },
   heart: {
     name: 'Heart', color: '#b5304a', shape: t.heart, inside: { shape: grow(t.heart, -13), color: '#7f1f33' }, cell: 2.4,
-    text: 'Behind the breastbone and resting on the diaphragm. About two thirds of it is left of the middle, with its tip pointing left and forward.',
+    text: 'Behind the breastbone and resting on the diaphragm. Its tip points left and forward.',
   },
   gallbladder: {
     name: 'Gallbladder', color: '#5e9c4a', shape: t.gallbladder, inside: { shape: grow(t.gallbladder, -2.5), color: '#a9c265' }, cell: 1.6,

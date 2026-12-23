@@ -1,5 +1,7 @@
-import { AmbientLight, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { Insets } from '../../explorer/explorer';
+import { Pace } from '../../explorer/pace';
 import { PART_IDS, partAt, type PartId } from '../anatomy/parts';
 import { clamp, lerp, type Vec3 } from '../anatomy/shape';
 import { AXES, axisOf, type View } from './cut';
@@ -9,7 +11,7 @@ import { Model, styleOf, type Style } from './model';
 import { Overlay } from './overlay';
 import { Slice } from './slice';
 import type { Surfaces } from './surfaces';
-import { GLASS_SKIN, STILL_MS, between, ease, moveTime, type Look } from './transition';
+import { GLASS_SKIN, STILL_MS, between, ease, moveTime, passesWhole, type Look } from './transition';
 
 export interface ViewState {
   view: View;
@@ -35,7 +37,7 @@ export interface Shot {
   /** Lays the body down, in degrees: 90 is on its left side, -90 on its right. */
   roll?: number;
 }
-interface Place { offset: Vector3; target: Vector3; roll: number }
+interface Place { offset: Vector3; target: Vector3; roll: number; insets: Insets }
 
 export const SHOTS: Record<View, Shot> = {
   whole: { from: [0.18, 0.08, 1], target: [0, 62, 10], radius: 345 },
@@ -45,7 +47,8 @@ export const SHOTS: Record<View, Shot> = {
   top: { from: [0.22, 1, 0.72], target: [0, -14, 10], radius: 195 },
 };
 const FOV = 26;
-const NEAREST = 250, FARTHEST = 3200;
+const NO_INSETS: Insets = { top: 0, bottom: 0, left: 0 };
+const NEAREST = 250, FARTHEST = 4800;
 
 /** How a state looks at rest. */
 const lookOf = ({ view, cut, skin }: ViewState): Look => (axisOf(view) ? { view, cut, skin: GLASS_SKIN, glass: 0 } : { view, cut: 0, skin, glass: 1 });
@@ -66,7 +69,7 @@ const fromAngles = (around: number, up: number, reach: number) =>
 export class Viewer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(FOV, 1, 40, 6000);
+  private readonly camera = new PerspectiveCamera(FOV, 1, 40, 8000);
   private readonly controls: OrbitControls;
   private readonly slice = new Slice();
   private readonly model: Model;
@@ -81,19 +84,24 @@ export class Viewer {
   private shown: ReadonlyMap<string, number> = new Map();
   /** How far the body lies over, in radians. */
   private roll = 0;
-  private change?: { from: Look; styles: ReadonlyMap<PartId, Style>; shown: ReadonlyMap<string, number>; start: number; duration: number };
+  private change?: { from: Look; before: ViewState; styles: ReadonlyMap<PartId, Style>; shown: ReadonlyMap<string, number>; start: number; duration: number };
   private readonly overlay: Overlay;
-  private glide?: { from: Vector3; fromTarget: Vector3; fromRoll: number; to: Place; turn: number; start: number; duration: number };
+  private readonly pace: Pace;
+  private insets: Insets = NO_INSETS;
+  private glide?: { from: Vector3; fromTarget: Vector3; fromRoll: number; fromInsets: Insets; to: Place; turn: number; start: number; duration: number };
   private shot: Shot = SHOTS.whole;
   private touched = false;
+  /** The visitor moved the camera since the last shot. */
+  private isTurned = false;
   private queued = false;
 
-  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, surfaces: Surfaces, onPick: (id: PartId | undefined) => void, private readonly onTurn: (seen: string) => void, private readonly layers: readonly Layer[] = []) {
+  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, surfaces: Surfaces, onPick: (id: PartId | undefined) => void, private readonly onTurn: (seen: string, byVisitor: boolean) => void, private readonly layers: readonly Layer[] = [], private readonly covered: () => Insets = () => NO_INSETS) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.model = new Model([this.slice.plane], surfaces);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.localClippingEnabled = true;
     this.overlay = new Overlay(this.renderer);
+    this.pace = new Pace(this.renderer, () => this.draw());
     this.labels = new Labels(labelLayer, onPick);
 
     const key = new DirectionalLight('#fff4e6', 2.1);
@@ -108,8 +116,16 @@ export class Viewer {
     this.controls.enableDamping = !this.calm.matches;
     this.controls.minDistance = NEAREST;
     this.controls.maxDistance = FARTHEST;
-    this.controls.addEventListener('change', () => this.draw());
+    this.controls.addEventListener('change', () => { this.isTurned ||= this.touched; this.draw(); });
     this.controls.addEventListener('start', () => { this.glide = undefined; this.touched = true; });
+
+    // Smooth edges need something solid to mix with, so the page's background is drawn too.
+    const paintBackground = () => {
+      this.renderer.setClearColor(new Color(getComputedStyle(document.body).backgroundColor), 1);
+      this.draw();
+    };
+    paintBackground();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBackground);
 
     this.listenForTaps(onPick);
     this.listenForKeys();
@@ -125,17 +141,19 @@ export class Viewer {
     const now = performance.now();
     const moves = animate && !this.calm.matches;
     const place = shot && this.place(shot);
+    const before = this.state;
+    const turnsToGlass = !!this.look && passesWhole(this.look.view, next.view);
     let duration = STILL_MS;
     if (place) {
       const from = this.camera.position.clone().sub(this.controls.target);
       const turn = Math.max(from.angleTo(place.offset), Math.abs(place.roll - this.roll));
-      duration = moveTime(turn);
+      duration = moveTime(turn, turnsToGlass);
       this.shot = shot;
-      this.touched = false;
-      this.glide = moves ? { from, fromTarget: this.controls.target.clone(), fromRoll: this.roll, to: place, turn, start: now, duration } : undefined;
+      this.touched = this.isTurned = false;
+      this.glide = moves ? { from, fromTarget: this.controls.target.clone(), fromRoll: this.roll, fromInsets: this.insets, to: place, turn, start: now, duration } : undefined;
       if (!moves) this.settle(place);
     }
-    this.change = moves && this.look ? { from: this.look, styles: this.styles, shown: this.shown, start: now, duration } : undefined;
+    this.change = moves && this.look && before ? { from: this.look, before, styles: this.styles, shown: this.shown, start: now, duration } : undefined;
     this.state = next;
     if (!this.change) this.look = lookOf(next);
     this.draw();
@@ -191,8 +209,10 @@ export class Viewer {
     const axis = axisOf(look.view);
     if (!axis || look.glass >= 1) return;
     if (look.glass > 0) this.overlay.keep();
-    this.slice.set(axis, look.cut, state.selected);
-    this.model.poseCut(axis, look.cut, state.hidden, state.selected);
+    // Until halfway through a turn, it is still the old cut that shows.
+    const { selected, hidden } = change && t < 0.5 && passesWhole(change.from.view, state.view) ? change.before : state;
+    this.slice.set(axis, look.cut, selected);
+    this.model.poseCut(axis, look.cut, hidden, selected);
     this.poseLayers('cut', now);
     this.renderer.render(this.scene, this.camera);
     if (look.glass > 0) this.overlay.draw(look.glass);
@@ -209,11 +229,22 @@ export class Viewer {
   /** Where the camera goes for a shot on this screen. */
   private place({ from, target, radius, roll = 0 }: Shot): Place {
     const half = (FOV * Math.PI) / 360;
-    const distance = radius / Math.tan(half) / Math.min(1, this.camera.aspect);
-    return { offset: new Vector3(...from).normalize().multiplyScalar(distance), target: new Vector3(...target), roll: (roll * Math.PI) / 180 };
+    // Fit into the part of the canvas that no control covers.
+    const insets = this.covered();
+    const free = Math.min(this.size.x - insets.left, Math.max(120, this.size.y - insets.top - insets.bottom));
+    const distance = (radius / Math.tan(half)) * (this.size.y / free);
+    return { offset: new Vector3(...from).normalize().multiplyScalar(distance), target: new Vector3(...target), roll: (roll * Math.PI) / 180, insets };
   }
 
-  private settle({ offset, target, roll }: Place) {
+  /** Moves the middle of the picture to the middle of what the controls leave free. */
+  private center(insets: Insets) {
+    const { x: width, y: height } = this.size;
+    this.insets = insets;
+    this.camera.setViewOffset(width, height, -insets.left / 2, (insets.bottom - insets.top) / 2, width, height);
+  }
+
+  private settle({ offset, target, roll, insets }: Place) {
+    this.center(insets);
     this.camera.position.copy(offset).add(target);
     this.controls.target.copy(target);
     this.roll = roll;
@@ -225,8 +256,8 @@ export class Viewer {
     if (!width || !height) return;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
     this.size.set(width, height);
+    this.center(this.covered());
     if (!this.touched) {
       this.glide = undefined;
       this.settle(this.place(this.shot));
@@ -248,18 +279,19 @@ export class Viewer {
     this.controls.update();
     // The controls always hold the camera upright, so it leans over after them.
     this.camera.rotateZ(this.roll);
+    this.pace.before(now);
     this.paint(now);
     this.labels.update({
-      camera: this.camera, width: this.size.x, height: this.size.y, view: state.view, cut: state.cut, hidden: state.hidden, selected: state.selected,
+      camera: this.camera, width: this.size.x, height: this.size.y, insets: this.insets, view: state.view, cut: state.cut, hidden: state.hidden, selected: state.selected,
       names: state.names, marks: state.marks, visible: !this.change && (state.skin < 1 || !!axisOf(state.view)),
     });
-    this.onTurn(describe(this.camera.position.clone().sub(this.controls.target), this.roll));
+    this.onTurn(describe(this.camera.position.clone().sub(this.controls.target), this.roll), this.isTurned);
     if (this.glide || this.change || this.layers.some(({ id, moving }) => moving && this.shown.get(id))) this.draw();
   }
 
   /** Swings around the target, the short way, instead of cutting through the body. Long turns pull back a little on the way, to show where they go. */
   private moveCamera(now: number) {
-    const { from, fromTarget, fromRoll, to, turn: angle, start, duration } = this.glide!;
+    const { from, fromTarget, fromRoll, fromInsets, to, turn: angle, start, duration } = this.glide!;
     const t = clamp((now - start) / duration, 0, 1);
     const eased = ease(t);
     const a = toAngles(from), b = toAngles(to.offset);
@@ -268,6 +300,7 @@ export class Viewer {
     this.controls.target.lerpVectors(fromTarget, to.target, eased);
     this.camera.position.copy(fromAngles(a.around + turn * eased, lerp(a.up, b.up, eased), lerp(a.reach, b.reach, eased) * back)).add(this.controls.target);
     this.roll = lerp(fromRoll, to.roll, eased);
+    this.center({ top: lerp(fromInsets.top, to.insets.top, eased), bottom: lerp(fromInsets.bottom, to.insets.bottom, eased), left: lerp(fromInsets.left, to.insets.left, eased) });
     if (t === 1) this.glide = undefined;
   }
 
@@ -304,7 +337,7 @@ export class Viewer {
       if (!turn || e.metaKey || e.ctrlKey) return;
       e.preventDefault();
       this.glide = undefined;
-      this.touched = true;
+      this.touched = this.isTurned = true;
       const { around, up, reach } = toAngles(this.camera.position.clone().sub(this.controls.target));
       this.camera.position.copy(fromAngles(around + turn[0], clamp(up + turn[1], -1.5, 1.5), clamp(reach * turn[2], NEAREST, FARTHEST))).add(this.controls.target);
       this.draw();

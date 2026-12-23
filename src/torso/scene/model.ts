@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { PART_IDS, partOf, type PartId } from '../anatomy/parts';
 import { COLORS } from '../anatomy/tissue';
-import { AXES, type Axis, type View } from './cut';
+import { AXES, axisOf, type Axis, type View } from './cut';
 import { toGeometry } from './geometry';
 import type { Surfaces } from './surfaces';
 
@@ -148,5 +148,7 @@ export class Model {
 export function styleOf(id: PartId, { hidden, selected, view, clear = [], solid = [] }: { hidden: ReadonlySet<PartId>; selected: readonly PartId[]; view: View; clear?: readonly PartId[]; solid?: readonly PartId[] }): Style {
   const chosen = selected.includes(id);
   const keepsBody = !selected.length || chosen || (BONES.includes(id) && !(view !== 'behind' && id === 'ribs'));
-  return { solid: clear.includes(id) ? 0.22 : Number(keepsBody || solid.includes(id)), seen: Number(!hidden.has(id)), glow: Number(chosen) };
+  // On the way to a cut and back, ribs would hide the organs that the cut goes through.
+  const covers = id === 'ribs' && !!axisOf(view) && !chosen;
+  return { solid: covers || clear.includes(id) ? 0.22 : Number(keepsBody || solid.includes(id)), seen: Number(!hidden.has(id)), glow: Number(chosen) };
 }

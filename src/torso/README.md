@@ -12,7 +12,11 @@ viewer.show({ view: 'whole', cut: 0, skin: 0.35, names: true, hidden: new Set(),
 ```
 
 The page needs a `<canvas>` with a size, and an empty `<div class="torso-labels">` over it.
-Each `show` describes the whole picture. With `animate: true`, the viewer finds its own way there.
+Each `show` describes the whole picture. With `animate: true`, the viewer finds its own way there: a cut slides
+shut and turns to glass, the body turns, and the new cut slides open.
+
+The interface around it comes from `src/explorer/`. Give `mountTorso` its `insets`, so the body is centered in the
+room that the controls leave free. `src/experiments/organs/app.ts` shows how the two fit together.
 
 ## Three levels
 

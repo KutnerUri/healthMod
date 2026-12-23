@@ -3,6 +3,7 @@ import { depthAt, middleOf } from '../anatomy/measure';
 import { PART_IDS, distanceTo, partOf, type PartId } from '../anatomy/parts';
 import type { Vec3 } from '../anatomy/shape';
 import { VERTEBRAE } from '../anatomy/torso';
+import type { Insets } from '../../explorer/explorer';
 import { AXES, axisOf, type Axis, type View } from './cut';
 
 interface Label { key: string; text: string; at: Vec3; part?: PartId }
@@ -82,7 +83,7 @@ function rulersFor(axis: Axis, cut: number, selected: readonly PartId[]): Ruler[
 }
 
 export interface LabelOptions {
-  camera: Camera; width: number; height: number; view: View; cut: number;
+  camera: Camera; width: number; height: number; insets: Insets; view: View; cut: number;
   hidden: ReadonlySet<PartId>; selected: readonly PartId[]; names: boolean; marks?: readonly Mark[]; visible: boolean;
 }
 
@@ -99,7 +100,7 @@ export class Labels {
   }
 
   update(options: LabelOptions) {
-    const { camera, width, height, visible, names, selected } = options;
+    const { camera, width, height, insets, visible, names, selected } = options;
     const { labels, rulers } = visible ? this.contents(options) : { labels: [], rulers: [] };
     const toScreen = (at: Vec3) => {
       this.v.set(...at).project(camera);
@@ -111,7 +112,7 @@ export class Labels {
     const place = (item: Label, className: string, must = false) => {
       const { x, y, behind } = toScreen(item.at);
       const w = item.text.length * 6.6 + (item.part ? 26 : 14);
-      if (behind || x < w / 2 || x > width - w / 2 || y < 14 || y > height - 14) return;
+      if (behind || x < insets.left + w / 2 || x > width - w / 2 || y < insets.top + 14 || y > height - insets.bottom - 14) return;
       if (!must && placed.some((p) => Math.abs(p.y - y) < 24 && Math.abs(p.x - x) < (p.w + w) / 2 + 3)) return;
       placed.push({ x, y, w });
       shown.add(item.key);
