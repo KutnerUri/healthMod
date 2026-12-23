@@ -8,7 +8,8 @@ import { Flow } from './flow';
 import { Labels } from './labels';
 import { Model } from './model';
 import { Overlay } from './overlay';
-import { Pace } from './pace';
+import type { Insets } from '../../../explorer/explorer';
+import { Pace } from '../../../explorer/pace';
 import { axisOf, type View } from './cut';
 import { Slice } from './slice';
 import { GLASS_FACE, SLIDE_MS, VIEW_CHANGE_MS, between, presence, turns, type Look } from './transition';
@@ -47,8 +48,6 @@ const castOpacity = ({ view, hidden, selected, breath, drains }: ViewState, id: 
   return breath || drains ? (isDimmed ? 0.25 : 0.5) : isDimmed ? 0.35 : 1;
 };
 const castGlow = ({ view, selected }: ViewState, id: PartId) => Number(!axisOf(view) && selected === id);
-
-export interface Insets { top: number; bottom: number; left: number }
 
 /** What the viewer needs from the page around it. */
 interface Page {

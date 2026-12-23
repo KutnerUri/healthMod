@@ -1,16 +1,10 @@
+import type { Card } from '../../explorer/explorer';
 import type { PartId } from './anatomy/parts';
 import type { View } from './scene/cut';
 import type { Shot } from './scene/viewer';
 
-/** One picture with a few short sentences. Each sentence has its own job and its own place on the page. */
-export interface Step {
-  title: string;
-  /** What you are looking at, if the usual line for the view (see LOOK) does not say enough. */
-  look?: string;
-  /** What is there, or what happens. */
-  text: string;
-  /** Something extra that is good to know. */
-  note: string;
+/** One picture with a few short sentences. */
+export interface Step extends Card {
   view: View;
   cut?: number;
   face?: number;

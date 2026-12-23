@@ -3,7 +3,7 @@ import { PARTS, type PartId } from '../anatomy/parts';
 import { nearestPart } from '../anatomy/tissue';
 import type { Vec3 } from '../anatomy/sdf';
 import { AXES, cutPoint, type Axis } from './cut';
-import type { Insets } from './viewer';
+import type { Insets } from '../../../explorer/explorer';
 
 interface Label {
   text: string;

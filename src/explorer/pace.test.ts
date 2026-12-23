@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { WebGLRenderer } from 'three';
-import { Pace } from '../scene/pace';
+import { Pace } from './pace';
 
 const run = (gaps: number[]) => {
   let ratio = 2, redraws = 0, now = 5000;
