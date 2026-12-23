@@ -9,8 +9,12 @@ interface Props {
   label: string;
   /** Buttons as [id, name]. */
   views: readonly (readonly [string, string])[];
-  /** With only one guide, no buttons are shown for it. */
-  guides: readonly (readonly [string, string])[];
+  /** As [id, name], and for the start card also a few words about it and a color. With only one guide, no buttons are shown for it. */
+  guides: readonly (readonly [id: string, name: string, about?: string, color?: string])[];
+  /** Opens with a card to choose a guide from. This is the name of the button that leads back to it. */
+  start?: string;
+  /** Settings with a few values to choose from, in the menu, as [id, name, [value, name][]]. */
+  settings?: readonly (readonly [string, string, readonly (readonly [string, string])[]])[];
   /** Things to switch on and off, in the menu. */
   toggles?: readonly (readonly [string, string])[];
   /** Name of the button that opens the menu. */
@@ -20,7 +24,7 @@ interface Props {
   sourcesTitle?: string;
   disclaimer?: string;
 }
-const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [], sourcesTitle = 'Sources', disclaimer } = Astro.props;
+const { title, label, views, guides, start, settings = [], toggles = [], menu = 'Parts', sources = [], sourcesTitle = 'Sources', disclaimer } = Astro.props;
 ---
 
 <main class="explorer">
@@ -51,9 +55,11 @@ const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [],
     <button id="return" class="glass" type="button" hidden>Back to this step’s view</button>
     <section id="card" class="glass" aria-label="Guide">
       <div class="guides">
-        <div role="group" aria-label="Guide" hidden={guides.length < 2}>
-          {guides.map(([id, name]) => <button type="button" data-guide={id}>{name}</button>)}
-        </div>
+        {start ? <button id="to-start" type="button">{start}</button> : (
+          <div role="group" aria-label="Guide" hidden={guides.length < 2}>
+            {guides.map(([id, name]) => <button type="button" data-guide={id}>{name}</button>)}
+          </div>
+        )}
         <span id="step"></span>
       </div>
       <div id="progress"></div>
@@ -62,6 +68,13 @@ const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [],
         <p id="card-text"></p>
         <p id="card-note"></p>
       </div>
+      {start && (
+        <div id="choices" role="group" aria-label="Guides">
+          {guides.map(([id, name, about, color]) => (
+            <button type="button" data-guide={id} style={color && `--dot: ${color}`}><strong>{name}</strong>{about && <span>{about}</span>}</button>
+          ))}
+        </div>
+      )}
       <div class="steps">
         <button id="back" type="button">Back</button>
         <button id="next" type="button">Next</button>
@@ -79,6 +92,14 @@ const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [],
         {toggles.map(([id, name]) => <button type="button" data-toggle={id}>{name}</button>)}
       </div>
     )}
+    {settings.map(([id, name, values]) => (
+      <div class="setting" role="group" aria-labelledby={`setting-${id}`}>
+        <h2 id={`setting-${id}`}>{name}</h2>
+        <div class="toggles">
+          {values.map(([value, text]) => <button type="button" data-setting={id} data-value={value}>{text}</button>)}
+        </div>
+      </div>
+    ))}
     <div id="parts"></div>
     <slot />
     {sources.length > 0 && (
@@ -147,6 +168,7 @@ const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [],
   #card { width: min(600px, 100%); border-radius: 20px; padding: 8px 16px 14px; }
   .guides { display: flex; justify-content: space-between; align-items: center; }
   .guides button { min-height: 40px; padding: 0 12px 0 0; color: var(--muted); font-size: 13px; }
+  #to-start::before { content: '← '; }
   .guides [aria-pressed='true'] { color: var(--ink); font-weight: 600; }
   #step { margin-left: auto; line-height: 40px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   #progress { height: 3px; border-radius: 3px; background: linear-gradient(var(--ink), var(--ink)) 0 / calc(var(--done, 0) * 100%) 100% no-repeat var(--line); }
@@ -161,6 +183,16 @@ const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [],
   #next { flex: 1; background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
   #card.part .guides, #card.part #progress { visibility: hidden; }
 
+  /* The start card takes as much room as a step, so the model does not have to move over. */
+  #choices { display: none; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  #choices button { min-height: 58px; padding: 6px 12px; text-align: left; border: 1px solid var(--line); border-radius: 12px; }
+  #choices strong, #choices span { display: block; }
+  #choices strong::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--muted)); margin-right: 6px; }
+  #choices span { font-size: 12px; color: var(--muted); }
+  #card.start:not(.part) #choices { display: grid; }
+  #card.start:not(.part) :is(.guides, #progress, .steps) { display: none; }
+  #card.start:not(.part) .words { min-height: 0; }
+
   /* Everything else, folded away */
   #menu {
     position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 100%); overflow-y: auto; padding: 12px 16px 24px;
@@ -172,6 +204,8 @@ const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [],
   #menu-close { min-height: 40px; padding: 0 12px; margin-right: -12px; }
   .toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
   .toggles button { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; }
+  .setting .toggles { display: flex; }
+  .setting button { flex: 1 1 auto; white-space: nowrap; }
   #parts ul { list-style: none; margin: 0; padding: 0; }
   #parts li { display: flex; border-top: 1px solid var(--line); }
   #parts li:first-child { border-top: 0; }
@@ -203,6 +237,8 @@ const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [],
     .words h2 { font-size: 18px; }
     #card-text { font-size: 15px; }
     #card-note { font-size: 13px; }
+    #choices { grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+    #choices button { min-height: 52px; padding: 4px 10px; }
   }
 
   /* Short and wide, like a phone on its side: the guide stands beside the model. */
@@ -216,6 +252,8 @@ const { title, label, views, guides, toggles = [], menu = 'Parts', sources = [],
     .words { min-height: 0; padding-top: 8px; }
     #card-text { font-size: 15px; }
     #card-note { font-size: 13px; }
+    #choices { grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+    #choices button { min-height: 52px; padding: 4px 10px; }
     #return { left: calc(100% + 12px); bottom: 0; white-space: nowrap; }
     .slider {
       position: fixed; right: 8px; top: 58%; transform: translateY(-50%); width: 52px; padding: 0;

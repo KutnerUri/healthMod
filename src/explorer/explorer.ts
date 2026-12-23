@@ -32,6 +32,10 @@ export interface Showing<View extends string, Part extends string> {
   slider: { min: number; max: number; step: number; value: number; low: string; high: string; label: string };
   /** On or off, by the ids given to Explorer.astro. */
   toggles: Readonly<Record<string, boolean>>;
+  /** The value of each setting given to Explorer.astro. */
+  settings?: Readonly<Record<string, string | undefined>>;
+  /** What you are looking at now, if neither the step nor the view says it right. */
+  look?: string;
   selected: readonly Part[];
   hidden: ReadonlySet<Part>;
   /** Whether hiding parts makes sense in this view. */
@@ -41,17 +45,24 @@ export interface Showing<View extends string, Part extends string> {
 export interface ExplorerOptions<View extends string, Part extends string, Guide extends string> {
   /** By the ids given to Explorer.astro, in the order they follow each other. */
   guides: Readonly<Record<Guide, readonly Card[]>>;
+  /** The card to choose a guide from. Needs `start` in Explorer.astro too. */
+  start?: Card;
   /** What each view shows, in one line. */
   looks: Readonly<Record<View, string>>;
   parts: readonly PartInfo<Part>[];
   showing: () => Showing<View, Part>;
   /** Show this step. `atOnce` is true for the first one. */
   onStep: (guide: Guide, index: number, atOnce: boolean) => void;
+  /** Show the picture for the start card. */
+  onStart?: (atOnce: boolean) => void;
+  /** The guide that a tap on this part opens while the start card shows. */
+  guideFor?: (part: Part) => Guide | undefined;
   onView: (view: View) => void;
   /** Select this part, or go back to what the step had selected. */
   onPick: (part: Part | undefined) => void;
   onSlide: (value: number) => void;
   onToggle: (id: string) => void;
+  onSet?: (id: string, value: string) => void;
   onHide: (part: Part, hide: boolean) => void;
   /** Chosen from the list: change to a view that shows it, if this one does not. */
   reveal?: (part: Part) => void;
@@ -82,6 +93,8 @@ export class Explorer<View extends string, Part extends string, Guide extends st
   private readonly names: Guide[];
   private guide: Guide;
   private step = 0;
+  /** The start card shows, not a step. */
+  private isAtStart = false;
   /** The part the visitor tapped. Its card covers the guide until it is closed. */
   private picked?: Part;
   /** The visitor turned the model or chose another view. */
@@ -100,18 +113,26 @@ export class Explorer<View extends string, Part extends string, Guide extends st
       this.render();
     });
     for (const button of all('toggle')) button.addEventListener('click', () => { options.onToggle(button.dataset.toggle!); this.render(); });
+    for (const button of all('setting')) button.addEventListener('click', () => {
+      options.onSet?.(button.dataset.setting!, button.dataset.value!);
+      this.render();
+      // On a phone the menu covers the model.
+      if (matchMedia(NARROW).matches) this.openMenu(false);
+    });
     this.slider.addEventListener('input', () => { options.onSlide(Number(this.slider.value)); this.render(); });
     $('menu-button').addEventListener('click', () => this.openMenu(!!$('menu').hidden));
     $('menu-close').addEventListener('click', () => this.openMenu(false));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.openMenu(false); });
-    $('back').addEventListener('click', () => this.goTo(this.step - 1));
-    $('return').addEventListener('click', () => this.goTo(this.step));
+    $('back').addEventListener('click', () => (this.step ? this.goTo(this.step - 1) : this.goToStart()));
+    document.getElementById('to-start')?.addEventListener('click', () => this.goToStart());
+    $('return').addEventListener('click', () => (this.isAtStart ? this.goToStart() : this.goTo(this.step)));
     $('next').addEventListener('click', () => this.next());
   }
 
-  /** Shows the first step and takes the loading message away. Call it once the model is ready. */
+  /** Shows the start card or the first step, and takes the loading message away. Call it once the model is ready. */
   start() {
-    this.goTo(0, true);
+    if (this.options.start) this.goToStart(true);
+    else this.goTo(0, true);
     $('loading').hidden = true;
   }
 
@@ -127,9 +148,16 @@ export class Explorer<View extends string, Part extends string, Guide extends st
     this.render();
   }
 
+  /** Call when `showing` has something new to say by itself. */
+  refresh() {
+    this.render();
+  }
+
   /** Call when the visitor taps a part, or nothing. Tapping the same part again closes its card. */
   pick(part: Part | undefined) {
     if (!part && !this.picked) return;
+    const guide = part && this.isAtStart && !this.picked && this.options.guideFor?.(part);
+    if (guide) return this.open(guide);
     this.picked = part === this.picked ? undefined : part;
     this.options.onPick(this.picked);
     this.render();
@@ -146,10 +174,24 @@ export class Explorer<View extends string, Part extends string, Guide extends st
 
   private goTo(index: number, atOnce = false) {
     this.step = index;
+    this.change(false, () => this.options.onStep(this.guide, index, atOnce));
+  }
+
+  private goToStart(atOnce = false) {
+    this.change(true, () => this.options.onStart?.(atOnce));
+  }
+
+  private change(isAtStart: boolean, show: () => void) {
+    const { activeElement } = document;
+    this.isAtStart = isAtStart;
     this.picked = undefined;
     this.isTurned = false;
-    this.options.onStep(this.guide, index, atOnce);
+    show();
     this.render();
+    // The button that was pressed may be gone now, so keep the keyboard on the card.
+    if (activeElement instanceof HTMLElement && $('card').contains(activeElement) && !activeElement.checkVisibility()) {
+      (isAtStart ? $('choices').querySelector('button')! : $('next')).focus();
+    }
   }
 
   private open(guide: Guide) {
@@ -160,6 +202,7 @@ export class Explorer<View extends string, Part extends string, Guide extends st
   private next() {
     if (this.picked) this.pick(undefined);
     else if (this.step < this.options.guides[this.guide].length - 1) this.goTo(this.step + 1);
+    else if (this.options.start) this.goToStart();
     else this.open(this.following ?? this.names[0]);
   }
 
@@ -169,14 +212,16 @@ export class Explorer<View extends string, Part extends string, Guide extends st
   }
 
   private render() {
-    const { options, step, guide, picked } = this;
+    const { options, step, guide, picked, isAtStart } = this;
     const steps = options.guides[guide];
-    const { view, isMoved, slider, toggles, canHide } = options.showing();
+    const current: Card = isAtStart ? options.start! : steps[step];
+    const { view, isMoved, slider, toggles, settings, look, canHide } = options.showing();
 
     for (const button of all('view')) press(button, button.dataset.view === view);
-    for (const button of all('guide')) press(button, button.dataset.guide === guide);
+    for (const button of all('guide')) if (!options.start) press(button, button.dataset.guide === guide);
     for (const button of all('toggle')) press(button, toggles[button.dataset.toggle!]);
-    $('look').textContent = (!isMoved && steps[step].look) || options.looks[view];
+    for (const button of all('setting')) press(button, settings?.[button.dataset.setting!] === button.dataset.value);
+    $('look').textContent = look ?? ((!isMoved && current.look) || options.looks[view]);
 
     const { low, high, label, ...range } = slider;
     Object.assign(this.slider, { min: range.min, max: range.max, step: range.step, value: range.value });
@@ -184,16 +229,18 @@ export class Explorer<View extends string, Part extends string, Guide extends st
     $('slider-low').textContent = low;
     $('slider-high').textContent = high;
 
-    const card = picked ? partCard(options.parts.find(({ id }) => id === picked)!) : steps[step];
+    const card = picked ? partCard(options.parts.find(({ id }) => id === picked)!) : current;
+    $('card').classList.toggle('start', isAtStart);
     $('card').classList.toggle('part', !!picked);
     $('card-title').textContent = card.title;
     $('card-text').textContent = card.text;
     $('card-note').textContent = card.note ?? '';
-    $('step').textContent = `${step + 1} of ${steps.length}`;
+    $('step').textContent = `${options.start ? `${this.nameOf(guide)}, ` : ''}${step + 1} of ${steps.length}`;
     $('progress').style.setProperty('--done', String((step + 1) / steps.length));
     $('back').hidden = !!picked;
-    $('back').toggleAttribute('disabled', step === 0);
-    $('next').textContent = picked ? 'Back to the guide' : step < steps.length - 1 ? 'Next' : this.following ? `On to ${this.nameOf(this.following)}` : 'Start over';
+    $('back').toggleAttribute('disabled', step === 0 && !options.start);
+    $('next').textContent = picked ? (isAtStart ? 'Back to the start' : 'Back to the guide') : step < steps.length - 1 ? 'Next' : options.start ? 'Choose another' : this.following ? `On to ${this.nameOf(this.following).replace(/^./, (first) => first.toLowerCase())}` : 'Start over';
+    $('return').textContent = isAtStart ? 'Back to the start' : 'Back to this step’s view';
     $('return').hidden = !!picked || !(isMoved || this.isTurned);
 
     $('parts').classList.toggle('can-hide', canHide);
@@ -201,8 +248,8 @@ export class Explorer<View extends string, Part extends string, Guide extends st
   }
 
   private nameOf(guide: Guide) {
-    const name = all('guide').find((button) => button.dataset.guide === guide)?.textContent ?? guide;
-    return name.charAt(0).toLowerCase() + name.slice(1);
+    const button = all('guide').find(({ dataset }) => dataset.guide === guide);
+    return (button?.querySelector('strong') ?? button)?.textContent ?? guide;
   }
 
   /** Adds a part to the menu, and returns what brings its row up to date. */

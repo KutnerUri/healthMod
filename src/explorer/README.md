@@ -1,12 +1,13 @@
 # Explorer
 
-A page with a 3D model that fills the screen, and a small interface on top. `/nose/` uses it.
+A page with a 3D model that fills the screen, and a small interface on top. `/nose/` and `/organs/` use it.
 You bring the model and the text. The explorer brings everything else:
 
 - a guide card with short steps, Back and Next, and one or more guides
 - view buttons, with one line that says what you are looking at
+- if you like, a start card to choose a guide from
 - a slider, on the side or above the card on a phone
-- a menu with switches, the list of parts and the sources
+- a menu with switches, settings, the list of parts and the sources
 - "Back to this step's view" once the visitor has looked around
 - layouts for computers and phones, light and dark, and the keyboard
 
@@ -54,6 +55,14 @@ Your model tells the explorer two things: `explorer.pick(part)` when a part is t
 controls cover, so you can center the model in what is left. Ask for it again when the size changes.
 
 `experiments/nose/app.ts` is a complete example.
+
+## Optional
+
+- **A start card**, for more than two or three guides. Give `Explorer.astro` a `start` (the name of the button that
+  leads back), and each guide a few words and a color. Give `Explorer` a `start` card, `onStart`, and `guideFor` if a
+  tap on a part should open its guide. `experiments/organs/app.ts` does this.
+- **A setting with a few values**, such as solid, see-through or off: `settings` in both, and `onSet`.
+- **Your own line** about what you are looking at: `look` in `showing()`. Call `explorer.refresh()` when it changes.
 
 ## Writing the text
 
