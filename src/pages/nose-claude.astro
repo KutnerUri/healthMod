@@ -1,0 +1,124 @@
+---
+import Base from '../layouts/Base.astro';
+
+const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'], ['air', 'Air spaces'], ['face', 'Face']];
+---
+
+<Base title="Inside the nose" description="Turn, cut and look through a 3D model of the nose, the space behind it, and the sinuses.">
+  <main>
+    <div class="stage">
+      <canvas id="scene" tabindex="0" role="img" aria-label="3D model of the nose and sinuses. Arrow keys turn it, plus and minus zoom."></canvas>
+      <div id="labels"></div>
+      <p id="loading">Building the model…</p>
+    </div>
+
+    <div class="panel">
+      <header>
+        <a class="home" href="/">← All experiments</a>
+        <h1>Inside the nose</h1>
+      </header>
+
+      <section class="card" aria-live="polite">
+        <span id="step" class="step"></span>
+        <h2 id="card-title"></h2>
+        <p id="card-text"></p>
+        <div class="steps">
+          <button id="back" type="button">Back</button>
+          <button id="next" type="button" class="primary">Next</button>
+        </div>
+      </section>
+
+      <div class="views" role="group" aria-label="View">
+        {views.map(([id, name]) => <button type="button" data-view={id}>{name}</button>)}
+      </div>
+
+      <label class="slider">
+        <span id="slider-name"></span>
+        <input id="slider" type="range" />
+        <span class="ends"><span id="slider-low"></span><span id="slider-high"></span></span>
+      </label>
+
+      <div class="toggles" role="group" aria-label="Show">
+        <button id="breath" type="button">Breathe in</button>
+        <button id="drains" type="button">Sinus drains</button>
+        <button id="names" type="button">Labels</button>
+      </div>
+
+      <h2 class="parts-title">Parts</h2>
+      <ul id="parts"></ul>
+      <p class="disclaimer">A simplified model for intuition, not medical advice. Real noses vary, and are rarely this symmetrical.</p>
+    </div>
+  </main>
+
+  <script>
+    import { start } from '../experiments/nose-claude/app';
+    // Let the page paint before the model is built.
+    requestAnimationFrame(() => setTimeout(start));
+  </script>
+</Base>
+
+<style is:global>
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100svh; }
+  [hidden] { display: none !important; }
+  .stage { position: relative; overflow: hidden; }
+  #scene { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #scene:active { cursor: grabbing; }
+  #scene:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  #loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); }
+  .tag {
+    position: absolute; top: 0; left: 0; pointer-events: auto; cursor: pointer; white-space: nowrap;
+    font: 600 11px/1 inherit; font-family: inherit; color: #1d1b19; background: rgba(255, 255, 255, 0.9);
+    border: 0; border-radius: 99px; padding: 5px 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+  .tag:not(.landmark)::before, .name::before {
+    content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); margin-right: 5px;
+  }
+  .tag.landmark { background: rgba(255, 255, 255, 0.65); font-weight: 500; pointer-events: none; }
+  .tag.on { background: #1d1b19; color: #fff; }
+
+  .panel { overflow-y: auto; padding: 16px 18px 28px; border-left: 1px solid var(--line); }
+  .home { font-size: 12px; color: var(--muted); text-decoration: none; }
+  .home:hover { color: var(--ink); }
+  h1 { font-size: 20px; margin: 4px 0 12px; letter-spacing: -0.01em; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .step { font-size: 12px; color: var(--muted); }
+  .card h2 { font-size: 17px; line-height: 1.25; margin: 2px 0 6px; }
+  .card p { margin: 0; min-height: 7em; }
+  .steps { display: flex; gap: 8px; margin-top: 10px; }
+
+  .panel button {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--card); cursor: pointer;
+    border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 6px 10px;
+  }
+  .panel button:hover { border-color: var(--muted); }
+  .panel button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .panel .primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; flex: 1; }
+  .views { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 14px; }
+  .views button { grid-column: span 2; }
+  .views button:nth-child(n + 4) { grid-column: span 3; }
+  .slider { display: block; margin: 14px 2px; font-size: 13px; }
+  .slider input { display: block; width: 100%; height: 28px; margin: 0; accent-color: var(--ink); }
+  .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .toggles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+
+  .parts-title { font-size: 14px; margin: 20px 0 4px; }
+  #parts { list-style: none; margin: 0; padding: 0; }
+  #parts li { display: flex; border-top: 1px solid var(--line); }
+  #parts li:first-child { border-top: 0; }
+  #parts .name { flex: 1; text-align: left; background: none; border: 0; border-radius: 6px; padding-left: 6px; }
+  #parts .name[aria-pressed='true'] { background: var(--ink); }
+  #parts .off .name { opacity: 0.45; }
+  #parts .eye { display: none; background: none; border: 0; color: var(--muted); min-width: 52px; }
+  #parts.can-hide .eye { display: block; }
+  .disclaimer { font-size: 12px; color: var(--muted); margin: 18px 0 0; }
+
+  @media (max-width: 760px) {
+    main { display: block; height: auto; }
+    .stage { position: sticky; top: 0; z-index: 1; height: 50svh; background: var(--bg); border-bottom: 1px solid var(--line); }
+    .panel { border-left: 0; padding: 12px 14px 28px; }
+    header { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: baseline; }
+    h1 { font-size: 16px; margin: 0 0 8px; }
+    .card p { min-height: 6em; }
+  }
+</style>
