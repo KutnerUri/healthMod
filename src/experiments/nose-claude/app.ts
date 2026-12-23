@@ -1,6 +1,6 @@
 import { PARTS, PART_IDS, type PartId } from './anatomy/parts';
-import { AXES } from './scene/cut';
-import { SHOTS, Viewer, axisOf, type View, type ViewState } from './scene/viewer';
+import { AXES, axisOf, type View } from './scene/cut';
+import { SHOTS, Viewer, type ViewState } from './scene/viewer';
 import { TOUR } from './tour';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -28,9 +28,9 @@ export function start() {
   const rows = PART_IDS.map(partRow);
   $('parts').append(...rows.map((row) => row.element));
 
-  function update(change: Partial<ViewState>) {
+  function update(change: Partial<ViewState>, animate = false) {
     state = { ...state, ...change };
-    viewer.show(state);
+    viewer.show(state, animate);
     render();
   }
 
@@ -43,7 +43,7 @@ export function start() {
   function openView(view: View) {
     const axis = axisOf(view);
     step = undefined;
-    update({ view, cut: axis ? AXES[axis].start : 0, face: view === 'air' ? 0.35 : 1, ...(view === 'face' && { breath: false, drains: false, selected: undefined }) });
+    update({ view, cut: axis ? AXES[axis].start : 0, face: view === 'air' ? 0.35 : 1, ...(view === 'face' && { breath: false, drains: false, selected: undefined }) }, true);
     viewer.frame(SHOTS[view]);
   }
 
@@ -51,7 +51,7 @@ export function start() {
     step = index;
     const { view, cut, face = 1, breath = false, drains = false, selected, shot } = TOUR[index];
     const axis = axisOf(view);
-    update({ view, cut: cut ?? (axis ? AXES[axis].start : 0), face, breath, drains, selected, hidden: HIDDEN_AT_FIRST });
+    update({ view, cut: cut ?? (axis ? AXES[axis].start : 0), face, breath, drains, selected, hidden: HIDDEN_AT_FIRST }, !atOnce);
     viewer.frame(shot ?? SHOTS[view], atOnce);
   }
 

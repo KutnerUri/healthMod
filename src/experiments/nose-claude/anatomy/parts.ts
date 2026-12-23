@@ -83,9 +83,14 @@ export const PARTS = bounded({
     text: 'The deepest sinus, near the center of the head and above the nasopharynx. It empties forward, into the top back corner of the nose.',
   },
   eustachian: {
-    name: 'Eustachian tube', color: '#7fb8b0', field: shape.eustachian,
-    box: { min: [7, 3, -96], max: [51, 38, -54] }, mirror: true,
-    text: 'Runs from the side of the nasopharynx to the middle ear. Swallowing opens it, which is why your ears pop.',
+    name: 'Eustachian tube', color: '#4fb3a5', field: shape.eustachian,
+    box: { min: [7, 3, -96], max: [51, 42, -54] }, mirror: true,
+    text: 'Runs from the side of the nasopharynx up and outward to the middle ear, just behind the eardrum. It is usually shut. Swallowing opens it, which is why your ears pop.',
+  },
+  earCanal: {
+    name: 'Ear canal', color: '#c9a27e', field: shape.earCanal,
+    box: { min: [48, 28, -92], max: [79, 38, -82] }, mirror: true,
+    text: 'The part of the ear open to the outside. It stops at the eardrum, a thin sheet, so air reaches the far side only through the Eustachian tube.',
   },
   tearDuct: {
     name: 'Tear duct', color: '#69c3e6', field: shape.tearDuct,
@@ -109,6 +114,6 @@ export const PART_IDS = Object.keys(PARTS) as PartId[];
 
 /** Hollow parts, in the order they win where two overlap. */
 export const AIR_PARTS = [
-  'cavity', 'nasopharynx', 'mouth', 'maxillary', 'frontal', 'ethmoidAnterior', 'ethmoidPosterior', 'sphenoid', 'eustachian', 'tearDuct',
+  'cavity', 'nasopharynx', 'mouth', 'maxillary', 'frontal', 'ethmoidAnterior', 'ethmoidPosterior', 'sphenoid', 'eustachian', 'tearDuct', 'earCanal',
 ] as const satisfies readonly PartId[];
 export const SOLID_PARTS = ['septum', 'inferior', 'middle', 'superior'] as const satisfies readonly PartId[];

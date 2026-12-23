@@ -1,5 +1,6 @@
 import type { PartId } from './anatomy/parts';
-import type { Shot, View } from './scene/viewer';
+import type { View } from './scene/cut';
+import type { Shot } from './scene/viewer';
 
 export interface Step {
   title: string;
@@ -34,8 +35,14 @@ export const TOUR: readonly Step[] = [
   },
   {
     title: 'One shared room behind',
-    text: 'Seen from above, both slots end in the same space, the nasopharynx. On its side walls are the tubes that lead to your ears.',
+    text: 'Seen from above, both slots end in the same space, the nasopharynx. From there the only way on is down to the throat, or out to the sides.',
     view: 'top', cut: 9, selected: 'nasopharynx',
+  },
+  {
+    title: 'A tube to each ear',
+    text: 'The Eustachian tubes start on the side walls of that room, level with your nose, and climb outward to the space behind each eardrum. That is why a cold can block your ears.',
+    view: 'top', cut: 9, selected: 'eustachian',
+    shot: { from: [0.25, 0.55, 1], target: [0, 12, -62], radius: 74 },
   },
   {
     title: 'The sinuses are pockets around it',

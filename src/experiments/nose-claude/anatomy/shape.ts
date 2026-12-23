@@ -117,14 +117,19 @@ export const mouth: Field = (x, y, z) => {
   return smax(smax(smax(space, -tongue(x, y, z), 1), -softPalate(x, y, z), 1), -30 - y, 1);
 };
 
-export const EUSTACHIAN: readonly Vec3[] = [[13, 9, -61], [24, 15, -70], [40, 26, -84]];
+export const EUSTACHIAN: readonly Vec3[] = [[13, 9, -61], [25, 17, -70], [41, 30, -83]];
+export const MIDDLE_EAR = { center: [44, 33, -86], radii: [4, 7, 6] } as const;
 export const eustachian: Field = (x, y, z) => {
   const ax = Math.abs(x);
   const trumpet = capsule(ax, y, z, EUSTACHIAN[0], EUSTACHIAN[1], 3.4, 1.4);
   const canal = capsule(ax, y, z, EUSTACHIAN[1], EUSTACHIAN[2], 1.4);
-  const middleEar = ellipsoid(ax, y, z, [44, 29, -87], [4, 7, 6]);
+  const middleEar = ellipsoid(ax, y, z, MIDDLE_EAR.center, MIDDLE_EAR.radii);
   return Math.min(smin(trumpet, canal, 1), middleEar);
 };
+
+/** From the outer ear in to the eardrum: the thin gap left between it and the middle ear. */
+export const EAR_CANAL = { from: [52.5, 33, -87], to: [74, 33, -87], radius: 3 } as const;
+export const earCanal: Field = (x, y, z) => capsule(Math.abs(x), y, z, EAR_CANAL.from, EAR_CANAL.to, EAR_CANAL.radius);
 
 // ── Sinuses ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -245,7 +250,7 @@ export const head: Field = (x, y, z) => {
   d = smin(d, ear, 4);
   const neck = Math.hypot(ax, (z + 90) * 1.02) - 48;
   d = smin(d, Math.max(neck, y - 10), 14);
-  return smax(d, NECK_CUT - y, 3);
+  return smax(d, NECK_CUT - y, 8);
 };
 
 /** Skin with the nostrils opened. The vestibule is lined with skin, so the pocket belongs to it. */

@@ -2,15 +2,15 @@ import { AmbientLight, DirectionalLight, HemisphereLight, PerspectiveCamera, Ray
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { PartId } from '../anatomy/parts';
 import { BREATH, DRAINS, SNIFF } from '../anatomy/paths';
-import type { Vec3 } from '../anatomy/sdf';
+import { smoothstep, type Vec3 } from '../anatomy/sdf';
 import { nearestPart, tissueAt } from '../anatomy/tissue';
 import { Flow } from './flow';
 import { Labels } from './labels';
 import { Model } from './model';
-import type { Axis } from './cut';
+import { axisOf, type View } from './cut';
 import { Slice } from './slice';
+import { VIEW_CHANGE_MS, between, type Look } from './transition';
 
-export type View = 'face' | 'air' | Axis;
 export interface ViewState {
   view: View;
   /** Position of the cut in mm, for the cut views. */
@@ -48,7 +48,10 @@ export class Viewer {
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly size = new Vector2();
   private state?: ViewState;
-  private glide?: { fromPosition: Vector3; fromTarget: Vector3; toPosition: Vector3; toTarget: Vector3; start: number };
+  /** What is on screen now, which differs from `state` while one view turns into another. */
+  private look?: Look;
+  private change?: { from: Look; start: number };
+  private glide?: { fromPosition: Vector3; fromTarget: Vector3; toPosition: Vector3; toTarget: Vector3; start: number; duration: number };
   private shot: Shot = SHOTS.side;
   private touched = false;
   private queued = false;
@@ -82,17 +85,35 @@ export class Viewer {
     this.model.paintWalls();
   }
 
-  show(next: ViewState) {
+  /** A new view always slides in. `animate` also slides a change of the cut or face within one view. */
+  show(next: ViewState, animate = false) {
     const before = this.state;
     this.state = next;
-    const axis = axisOf(next.view);
-    if (!axis) this.slice.clear();
-    else this.slice.set(axis, next.cut, next.selected);
     if (before?.selected !== next.selected) this.model.paintWalls(next.selected);
-    this.model.show({ cut: !!axis, face: next.face, hidden: next.hidden, glass: next.breath || next.drains, ghostSinuses: next.drains, selected: next.selected });
-    this.breath.group.visible = next.breath;
-    this.drains.group.visible = next.drains;
+    const isNewView = before && before.view !== next.view;
+    if (this.look && !this.calm.matches && (isNewView || animate)) this.change = { from: this.look, start: performance.now() };
+    this.applyLook(performance.now());
     this.draw();
+  }
+
+  /** Puts the current look on screen: the wanted one, or one on the way to it. */
+  private applyLook(now: number) {
+    const state = this.state!;
+    const t = this.change ? Math.max(0, (now - this.change.start) / VIEW_CHANGE_MS) : 1;
+    const look: Look = this.change && t < 1 ? between(this.change.from, state, t) : { view: state.view, cut: state.cut, face: state.face };
+    if (t >= 1) this.change = undefined;
+    this.look = look;
+
+    const axis = axisOf(look.view);
+    if (axis) this.slice.set(axis, look.cut, state.selected);
+    else this.slice.clear();
+    // Dots and see-through shapes wait until the new view is nearly open.
+    const extras = look.view === state.view ? smoothstep(0.75, 1, t) : 0;
+    this.model.show({
+      axis, face: look.face, hidden: state.hidden, glass: state.breath || state.drains, ghostSinuses: state.drains, selected: state.selected, extras,
+    });
+    this.breath.setOpacity(state.breath ? extras : 0);
+    this.drains.setOpacity(state.drains ? extras : 0);
   }
 
   /** Moves the camera. `at once` skips the glide, as does a reduced-motion setting. */
@@ -106,7 +127,7 @@ export class Viewer {
       this.controls.target.copy(target);
       this.controls.update();
     } else {
-      this.glide = { fromPosition: this.camera.position.clone(), fromTarget: this.controls.target.clone(), toPosition: position, toTarget: target, start: performance.now() };
+      this.glide = { fromPosition: this.camera.position.clone(), fromTarget: this.controls.target.clone(), toPosition: position, toTarget: target, start: performance.now(), duration: this.change ? VIEW_CHANGE_MS : 900 };
     }
     this.draw();
   }
@@ -139,10 +160,11 @@ export class Viewer {
   private render(now: number) {
     const state = this.state;
     if (!state) return;
+    if (this.change) this.applyLook(now);
     if (this.glide) {
-      const { fromPosition, fromTarget, toPosition, toTarget, start } = this.glide;
-      const t = Math.min(1, Math.max(0, (now - start) / 900));
-      const eased = 1 - (1 - t) ** 3;
+      const { fromPosition, fromTarget, toPosition, toTarget, start, duration } = this.glide;
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+      const eased = smoothstep(0, 1, t);
       const target = fromTarget.clone().lerp(toTarget, eased);
       // Swing around the target instead of cutting through the head.
       const a = fromPosition.clone().sub(fromTarget), b = toPosition.clone().sub(toTarget);
@@ -162,9 +184,9 @@ export class Viewer {
     this.renderer.render(this.scene, this.camera);
     this.labels.update({
       camera: this.camera, width: this.size.x, height: this.size.y, axis: axisOf(state.view), at: state.cut,
-      hidden: state.hidden, selected: state.selected, visible: state.labels && state.face < 1 || state.labels && !!axisOf(state.view),
+      hidden: state.hidden, selected: state.selected, visible: state.labels && !this.change && (state.face < 1 || !!axisOf(state.view)),
     });
-    if (flowing || this.glide) this.draw();
+    if (flowing || this.glide || this.change) this.draw();
   }
 
   private listenForTaps(onPick: (id: PartId | undefined) => void) {
@@ -215,5 +237,3 @@ export class Viewer {
     });
   }
 }
-
-export const axisOf = (view: View): Axis | undefined => (view === 'face' || view === 'air' ? undefined : view);

@@ -6,7 +6,7 @@ import { EYE, NECK_CUT, eye, head, tongue } from './shape';
 export interface Tissue { color: string; solid: number; part?: PartId }
 
 export const COLORS = {
-  LINING: '#d9837b', SKIN: '#e3b091', FLESH: '#c98e7b', BONE: '#efe4c8', BRAIN: '#d3b3b3', TOOTH: '#fbf8ee', TONGUE: '#c4685f',
+  LINING: '#d9837b', SKIN: '#e2bda5', FLESH: '#c98e7b', BONE: '#efe4c8', BRAIN: '#d3b3b3', TOOTH: '#fbf8ee', TONGUE: '#c4685f',
   EYE_WHITE: '#f3f2ee', IRIS: '#5c7c93',
 } as const;
 const { LINING, SKIN, FLESH, BONE, BRAIN, TOOTH, TONGUE, EYE_WHITE, IRIS } = COLORS;
@@ -42,7 +42,7 @@ export function tissueAt(x: number, y: number, z: number): Tissue {
   const depth = -head(x, y, z);
   if (depth < -3) return { color: SKIN, solid: depth };
   // Everything with fine detail lives in this block; the rest of the head is simple.
-  const detailed = Math.abs(x) < 52 && y < 84 && z > -96;
+  const detailed = Math.abs(x) < 72 && y < 84 && z > -96;
   if (detailed) {
     let air = Infinity;
     let space: PartId = 'cavity';
@@ -83,6 +83,6 @@ export function tissueAt(x: number, y: number, z: number): Tissue {
 /** Bone around the sinuses and the hard palate that forms the floor of the nose. */
 function isFaceBone(x: number, y: number, z: number, air: number, space: PartId) {
   const hardPalate = Math.abs(x) < 24 && y < 0 && y > -7 && z < 3 && z > -48;
-  const sinus = space !== 'cavity' && space !== 'nasopharynx' && space !== 'mouth' && space !== 'eustachian';
+  const sinus = space !== 'cavity' && space !== 'nasopharynx' && space !== 'mouth' && space !== 'eustachian' && space !== 'earCanal';
   return hardPalate || air < (sinus ? 2.8 : 2.2) && y > 0 && z < 4 + clamp(y - 48, 0, 6);
 }

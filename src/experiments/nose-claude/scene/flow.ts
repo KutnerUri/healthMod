@@ -1,5 +1,5 @@
 import {
-  CatmullRomCurve3, Color, ConeGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector3,
+  BufferGeometry, CatmullRomCurve3, Color, ConeGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, TubeGeometry, Vector3,
 } from 'three';
 import { PARTS } from '../anatomy/parts';
 import type { Path } from '../anatomy/paths';
@@ -10,12 +10,13 @@ const UP = new Vector3(0, 1, 0);
 export class Flow {
   readonly group = new Group();
   private readonly runs: { curve: CatmullRomCurve3; dots: InstancedMesh; count: number }[] = [];
+  private readonly materials: { material: MeshBasicMaterial; opacity: number }[] = [];
   private readonly matrix = new Matrix4();
   private readonly point = new Vector3();
 
   constructor(paths: readonly Path[], private readonly options: { color: string; speed: number; spacing: number; size: number }) {
     for (const path of paths) for (const side of [1, -1]) this.add(path, side);
-    this.group.visible = false;
+    this.setOpacity(0);
     this.update(0);
   }
 
@@ -34,7 +35,13 @@ export class Flow {
     dots.frustumCulled = false;
     line.renderOrder = 30; tip.renderOrder = 31; dots.renderOrder = 32;
     this.group.add(line, tip, dots);
+    for (const { material } of [line, tip, dots] as Mesh<BufferGeometry, MeshBasicMaterial>[]) this.materials.push({ material, opacity: material.opacity });
     this.runs.push({ curve, dots, count });
+  }
+
+  setOpacity(value: number) {
+    this.group.visible = value > 0;
+    for (const { material, opacity } of this.materials) material.opacity = opacity * value;
   }
 
   update(seconds: number) {

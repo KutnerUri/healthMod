@@ -4,6 +4,8 @@ import { AIR_PARTS, PARTS, SOLID_PARTS } from '../anatomy/parts';
 import { BREATH, DRAINS, SNIFF, allAir } from '../anatomy/paths';
 import type { Field, Vec3 } from '../anatomy/sdf';
 import * as s from '../anatomy/shape';
+import { AXES } from '../scene/cut';
+import { between } from '../scene/transition';
 
 const CELL = 0.8;
 const MIN = [-0.3, -40, -92], SIZE = [52, 125, 118]; // mm; the left side, down to the mid throat
@@ -36,7 +38,7 @@ const volume = (field: Field, sign = 1) =>
 
 const INSIDE = {
   maxillary: [27, 8, -16], frontal: [14, 64, 1], ethmoidAnterior: [11.4, 34.2, -23], ethmoidPosterior: [11, 35.5, -31.5],
-  sphenoid: [6.5, 38, -63], eustachian: [44, 29, -87], tearDuct: [15.8, 30, 0], nasopharynx: [5, 8, -64], mouth: [2, -12, -40],
+  sphenoid: [6.5, 38, -63], eustachian: [44, 33, -86], tearDuct: [15.8, 30, 0], nasopharynx: [5, 8, -64], mouth: [2, -12, -40],
 } satisfies Record<string, Vec3>;
 
 describe('spaces', () => {
@@ -74,11 +76,11 @@ describe('spaces', () => {
     expect(cavity).toBeGreaterThan(8);
     expect(cavity).toBeLessThan(19);
   });
-  test('the skin covers every space except at the nostrils', () => {
+  test('the skin covers every space except at the nostrils and ears', () => {
     const leaks: string[] = [];
     for (const p of samples) {
       if (s.head(...p) < -1 || s.nostril(...p) < 2) continue;
-      for (const id of AIR_PARTS) if (PARTS[id].field(...p) < 0) leaks.push(`${id} ${p.map((v) => v.toFixed(0))}`);
+      for (const id of AIR_PARTS) if (id !== 'earCanal' && PARTS[id].field(...p) < 0) leaks.push(`${id} ${p.map((v) => v.toFixed(0))}`);
     }
     expect([...new Set(leaks)].slice(0, 12)).toEqual([]);
   });
@@ -100,4 +102,16 @@ describe('paths stay in the air', () => {
 test('shelves keep an air gap from the septum', () => {
   for (const id of SOLID_PARTS.slice(1)) for (let z = -48; z < 0; z += 2) for (let y = 0; y < 46; y++)
     expect(PARTS[id].field(1.6, y, z)).toBeGreaterThan(0);
+});
+
+test('the eardrum keeps the ear canal apart from the middle ear', () => {
+  for (const p of samples) expect(Math.max(s.earCanal(...p), s.eustachian(...p))).toBeGreaterThan(0);
+});
+
+test('one cut turns into another by way of a whole head', () => {
+  const from = { view: 'side', cut: 2.7, face: 1 } as const, to = { view: 'front', cut: -15, face: 1 } as const;
+  expect(between(from, to, 0)).toEqual(from);
+  expect(between(from, to, 1)).toEqual(to);
+  expect(between(from, to, 0.45)).toEqual({ view: 'front', cut: AXES.front.off, face: 1 });
+  expect(between(from, to, 0.449).cut).toBeLessThan(-79);
 });

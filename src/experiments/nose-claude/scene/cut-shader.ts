@@ -151,8 +151,9 @@ float eustachian(vec3 p) {
   vec3 q = vec3(abs(p.x), p.yz);
   float trumpet = capsule(q, ${vec(s.EUSTACHIAN[0])}, ${vec(s.EUSTACHIAN[1])}, 3.4, 1.4);
   float canal = capsule(q, ${vec(s.EUSTACHIAN[1])}, ${vec(s.EUSTACHIAN[2])}, 1.4, 1.4);
-  return min(smin(trumpet, canal, 1.0), ellipsoid(q, vec3(44.0, 29.0, -87.0), vec3(4.0, 7.0, 6.0)));
+  return min(smin(trumpet, canal, 1.0), ellipsoid(q, ${vec(s.MIDDLE_EAR.center)}, ${vec(s.MIDDLE_EAR.radii)}));
 }
+float earCanal(vec3 p) { return capsule(vec3(abs(p.x), p.yz), ${vec(s.EAR_CANAL.from)}, ${vec(s.EAR_CANAL.to)}, ${f(s.EAR_CANAL.radius)}, ${f(s.EAR_CANAL.radius)}); }
 
 // Sinuses
 float maxillary(vec3 p) {
@@ -224,7 +225,7 @@ float head(vec3 p) {
   d = smin(d, ear, 4.0);
   float neck = length(vec2(q.x, (q.z + 90.0) * 1.02)) - 48.0;
   d = smin(d, max(neck, q.y - 10.0), 14.0);
-  return smax(d, ${f(s.NECK_CUT)} - q.y, 3.0);
+  return smax(d, ${f(s.NECK_CUT)} - q.y, 8.0);
 }
 
 // Tissue
@@ -240,7 +241,7 @@ float brainFloor(vec3 p) {
 Tissue tissueAt(vec3 p) {
   float depth = -head(p);
   if (depth < -3.0) return Tissue(SKIN, depth, -1);
-  if (abs(p.x) < 52.0 && p.y < 84.0 && p.z > -96.0) {
+  if (abs(p.x) < 72.0 && p.y < 84.0 && p.z > -96.0) {
     float air = FAR, d;
     int space = -1;
     vec3 lining = LINING;
@@ -255,7 +256,7 @@ Tissue tissueAt(vec3 p) {
       return Tissue(iris ? IRIS : EYE_WHITE, solid, -1);
     }
     bool hardPalate = abs(p.x) < 24.0 && p.y < 0.0 && p.y > -7.0 && p.z < 3.0 && p.z > -48.0;
-    bool sinus = ${[...LINED, 'eustachian' as const].map((id) => `space != ${index(id)}`).join(' && ')};
+    bool sinus = ${[...LINED, 'eustachian' as const, 'earCanal' as const].map((id) => `space != ${index(id)}`).join(' && ')};
     if (hardPalate || air < (sinus ? 2.8 : 2.2) && p.y > 0.0 && p.z < 4.0 + clamp(p.y - 48.0, 0.0, 6.0)) return Tissue(BONE, solid, -1);
     float arch = abs(ellipsoid(vec3(p.x, 0.0, p.z), vec3(0.0, 0.0, -39.0), vec3(24.0, 1000.0, 41.5))) + max(-39.0 - p.z, 0.0);
     if (arch < 3.1 && p.y < -10.0 && p.y > -34.0) return Tissue(abs(p.y + 22.5) < 0.5 ? LINING : TOOTH, solid, -1);

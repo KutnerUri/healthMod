@@ -4,8 +4,18 @@ import { nearestPart } from '../anatomy/tissue';
 import type { Vec3 } from '../anatomy/sdf';
 import { AXES, cutPoint, type Axis } from './cut';
 
-interface Label { text: string; at: Vec3; part?: PartId }
+interface Label {
+  text: string;
+  at: Vec3;
+  part?: PartId;
+  /** On something shown whole, so the label stays put when the cut moves. */
+  whole?: boolean;
+}
 const part = (id: PartId, at: Vec3, text: string = PARTS[id].name): Label => ({ text, at, part: id });
+
+const WHOLE_TUBE: Label = { ...part('eustachian', [31, 22, -75]), whole: true };
+const WHOLE_EAR: Label = { ...part('eustachian', [44, 36, -86], 'Middle ear'), whole: true };
+const WHOLE_CANAL: Label = { ...part('earCanal', [66, 33, -87]), whole: true };
 
 /** Most important first: when two would overlap, the later one is left out. */
 const LABELS: Record<Axis | 'air', readonly Label[]> = {
@@ -13,7 +23,7 @@ const LABELS: Record<Axis | 'air', readonly Label[]> = {
     part('inferior', [4, 9, -26]), part('middle', [3, 26, -28]), part('nasopharynx', [6, 10, -66], 'Nasopharynx'),
     part('sphenoid', [5, 40, -63]), part('frontal', [6, 62, 3]), part('softPalate', [3, -12, -59]),
     part('superior', [3, 40, -38]), { text: 'Nostril', at: [6, -5, 20] }, { text: 'Hard palate', at: [3, -4, -24] },
-    part('eustachian', [14, 9, -61], 'Eustachian opening'), { text: 'Tongue', at: [3, -34, -34] }, { text: 'Brain', at: [3, 95, -70] },
+    WHOLE_TUBE, WHOLE_EAR, { text: 'Tongue', at: [3, -34, -34] }, { text: 'Brain', at: [3, 95, -70] },
     { text: 'Throat', at: [6, -45, -71] },
   ],
   front: [
@@ -25,11 +35,11 @@ const LABELS: Record<Axis | 'air', readonly Label[]> = {
   top: [
     part('septum', [0, 0, -22]), part('maxillary', [28, 0, -16]), part('inferior', [-8, 0, -26]), part('nasopharynx', [0, 0, -65], 'Nasopharynx'),
     part('ethmoidAnterior', [11, 0, -17]), part('ethmoidPosterior', [-11, 0, -37]), part('sphenoid', [-8, 0, -64]), part('middle', [-5, 0, -30]),
-    part('eustachian', [24, 0, -70]), part('frontal', [14, 0, 2]), { text: 'Eye', at: [-32, 0, -6] },
+    WHOLE_TUBE, WHOLE_EAR, WHOLE_CANAL, part('frontal', [14, 0, 2]), { text: 'Eye', at: [-32, 0, -6] },
   ],
   air: [
     part('maxillary', [30, 8, -12]), part('frontal', [16, 66, 4]), part('sphenoid', [11, 45, -67]), part('ethmoidAnterior', [13, 43, -14]),
-    part('ethmoidPosterior', [-13, 43, -38]), part('nasopharynx', [6, -30, -68]), part('cavity', [-6, 8, 4]), part('eustachian', [32, 21, -78]), part('tearDuct', [-16, 32, 1]),
+    part('ethmoidPosterior', [-13, 43, -38]), part('nasopharynx', [6, -30, -68]), part('cavity', [-6, 8, 4]), WHOLE_TUBE, WHOLE_EAR, WHOLE_CANAL, part('tearDuct', [-16, 32, 1]),
   ],
 };
 /** Labels without a part are only valid where the cut really passes through the thing. */
@@ -54,7 +64,7 @@ export class Labels {
     const placed: { x: number; y: number; w: number }[] = [];
     const shown = new Set<Label>();
     for (const label of wanted) {
-      const position = axis && axis !== 'side' ? cutPoint(axis, at, label.at) : label.at;
+      const position = axis && axis !== 'side' && !label.whole ? cutPoint(axis, at, label.at) : label.at;
       this.v.set(...position).project(camera);
       const x = ((this.v.x + 1) / 2) * width, y = ((1 - this.v.y) / 2) * height;
       const w = label.text.length * 6.6 + 18;
@@ -70,6 +80,7 @@ export class Labels {
   }
 
   private isInCut(label: Label, axis: Axis, at: number) {
+    if (label.whole) return axis === 'side' ? at < label.at[0] : at < label.at[1] + 3;
     if (!label.part) {
       const range = LANDMARK_RANGE[label.text]?.[axis];
       return !!range && at >= range[0] && at <= range[1];

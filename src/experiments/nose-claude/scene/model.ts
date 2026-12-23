@@ -4,8 +4,9 @@ import {
 } from 'three';
 import { AIR_PARTS, PARTS, SOLID_PARTS, type Part, type PartId } from '../anatomy/parts';
 import { smax, type Field } from '../anatomy/sdf';
-import { EYE, NECK_CUT, head, skin } from '../anatomy/shape';
+import { EYE, NECK_CUT, head, nostril, skin } from '../anatomy/shape';
 import { COLORS, nearestPart } from '../anatomy/tissue';
+import type { Axis } from './cut';
 import { surfaceNets, trim, withMirror, type Surface } from './surface-nets';
 
 type ModelPart = (typeof AIR_PARTS)[number] | (typeof SOLID_PARTS)[number];
@@ -13,7 +14,7 @@ type ModelPart = (typeof AIR_PARTS)[number] | (typeof SOLID_PARTS)[number];
 /** How finely each part is meshed, in mm. */
 const CELLS: Record<ModelPart, number> = {
   cavity: 0.75, nasopharynx: 1.2, mouth: 1.3, maxillary: 1,
-  frontal: 0.9, ethmoidAnterior: 0.65, ethmoidPosterior: 0.65, sphenoid: 0.9, eustachian: 0.8, tearDuct: 0.6,
+  frontal: 0.9, ethmoidAnterior: 0.65, ethmoidPosterior: 0.65, sphenoid: 0.9, eustachian: 0.8, earCanal: 0.8, tearDuct: 0.6,
   septum: 0.9, inferior: 0.75, middle: 0.65, superior: 0.55,
 };
 /** Neighbors that open into each other: the shared part of each surface is removed, leaving a real hole. */
@@ -22,20 +23,21 @@ const JOINS: Partial<Record<ModelPart, readonly ModelPart[]>> = {
   nasopharynx: ['cavity', 'mouth', 'eustachian'],
   mouth: ['nasopharynx'],
   maxillary: ['cavity'], frontal: ['cavity', 'ethmoidAnterior'], ethmoidAnterior: ['cavity', 'frontal'],
-  ethmoidPosterior: ['cavity'], sphenoid: ['cavity'], eustachian: ['nasopharynx'], tearDuct: ['cavity'],
+  ethmoidPosterior: ['cavity'], sphenoid: ['cavity'], eustachian: ['nasopharynx'], earCanal: [], tearDuct: ['cavity'],
 };
 
 /** `cast` is the closed shape of a part. `wall` has holes where it opens into its neighbors. */
 const build = (id: ModelPart): { cast: Surface; wall?: Surface } => {
   const { field, box, mirror }: Part = PARTS[id];
   const finish = (surface: Surface) => (mirror ? withMirror(surface) : surface);
-  // Air stops at the nostril rim.
-  const inside: Field = id === 'cavity' ? (x, y, z) => smax(field(x, y, z), head(x, y, z), 0.5) : field;
+  // Air stops at the nostril rim and where the ear opens.
+  const inside: Field = id === 'cavity' || id === 'earCanal' ? (x, y, z) => smax(field(x, y, z), head(x, y, z), 0.5) : field;
   const surface = surfaceNets(inside, box, CELLS[id]);
   const joins = JOINS[id];
   if (!joins) return { cast: finish(surface) };
   const open: Field = (x, y, z) => {
-    let d = -0.6 - head(x, y, z);
+    // The skin mesh has its own lining just inside the nostril.
+    let d = Math.min(-0.6 - head(x, y, z), id === 'cavity' ? Math.max(nostril(x, y, z) - 1.2, y - 5, -4 - head(x, y, z)) : Infinity);
     for (const other of joins) d = Math.min(d, PARTS[other].field(x, y, z) + 0.15);
     return d;
   };
@@ -55,11 +57,12 @@ const skinMaterial = () =>
   new ShaderMaterial({
     transparent: true,
     clipping: true,
-    uniforms: { fade: { value: 1 }, color: { value: new Color('#dda888') } },
+    uniforms: { fade: { value: 1 }, color: { value: new Color('#dcb8a0') } },
     vertexShader: /* glsl */ `
       #include <clipping_planes_pars_vertex>
-      varying vec3 vN; varying vec3 vV;
+      varying vec3 vN; varying vec3 vV; varying vec3 vPoint;
       void main() {
+        vPoint = position;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         vN = normalMatrix * normal; vV = -mvPosition.xyz;
         #include <clipping_planes_vertex>
@@ -68,7 +71,9 @@ const skinMaterial = () =>
     fragmentShader: /* glsl */ `
       #include <clipping_planes_pars_fragment>
       uniform float fade; uniform vec3 color;
-      varying vec3 vN; varying vec3 vV;
+      varying vec3 vN; varying vec3 vV; varying vec3 vPoint;
+      // A drawn line of the given half-width around distance 0.
+      float stroke(float d, float width) { float soft = fwidth(d) + 0.15; return smoothstep(width + soft, width - soft, abs(d)) * step(0.0, width); }
       void main() {
         #include <clipping_planes_fragment>
         vec3 n = normalize(vN); vec3 v = normalize(vV);
@@ -76,11 +81,21 @@ const skinMaterial = () =>
         float fill = max(dot(n, normalize(vec3(0.8, 0.1, 0.4))), 0.0);
         float rim = pow(1.0 - abs(dot(n, v)), 2.2);
         vec3 lit = color * (0.42 + 0.62 * key + 0.2 * fill) + vec3(0.10, 0.03, 0.01) * rim;
+        // Closed eyes: the lash line and, fainter, the fold of the upper lid.
+        vec2 eye = vec2(abs(vPoint.x) - ${EYE.center[0].toFixed(1)}, vPoint.y - ${EYE.center[1].toFixed(1)});
+        float taper = 1.0 - eye.x * eye.x / 169.0;
+        float lash = stroke(eye.y + 4.6 - 0.022 * eye.x * eye.x, 0.75 * taper);
+        float fold = stroke(eye.y - 6.5 + 0.03 * eye.x * eye.x, 0.4 * taper);
+        lit = mix(lit, vec3(0.13, 0.06, 0.04), step(-20.0, vPoint.z) * max(0.8 * lash, 0.3 * fold));
         float glass = fade * (0.12 + 0.88 * rim);
         gl_FragColor = vec4(lit, mix(glass, 1.0, smoothstep(0.6, 1.0, fade)));
         #include <colorspace_fragment>
       }`,
   });
+
+/** Shown whole in every cut, because they run at a slant and no flat cut can follow them. */
+const TUBES: readonly ModelPart[] = ['eustachian', 'earCanal'];
+const SINUSES: readonly ModelPart[] = ['maxillary', 'frontal', 'ethmoidAnterior', 'ethmoidPosterior', 'sphenoid', 'tearDuct'];
 
 /** All meshes of the head, and how they look in each kind of view. */
 export class Model {
@@ -88,6 +103,7 @@ export class Model {
   private readonly parts = new Map<ModelPart, { cast: Mesh; wall?: Mesh; wallOwners?: (PartId | undefined)[] }>();
   private readonly skin: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly skinDepth: Mesh;
+  private readonly tubes: { solid: Mesh<BufferGeometry, MeshStandardMaterial>; ghost: Mesh<BufferGeometry, MeshStandardMaterial> }[] = [];
   private readonly eyes = new Group();
 
   constructor(private readonly clip: Plane[]) {
@@ -136,6 +152,16 @@ export class Model {
     const wall = new Mesh(inner, new MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: BackSide, clippingPlanes: this.clip }));
     this.group.add(wall);
     this.parts.set(id, { cast, wall, wallOwners: owners });
+
+    if (TUBES.includes(id)) {
+      const color = PARTS[id].color;
+      const solid = new Mesh(inner, new MeshStandardMaterial({ color, roughness: 0.55, side: DoubleSide }));
+      // Shows through the tissue where the tube runs behind the cut.
+      const ghost = new Mesh(inner, new MeshStandardMaterial({ color, transparent: true, depthTest: false, depthWrite: false }));
+      ghost.renderOrder = 20;
+      this.group.add(solid, ghost);
+      this.tubes.push({ solid, ghost });
+    }
   }
 
   /** Colors the walls, making the selected part stand out. */
@@ -156,16 +182,23 @@ export class Model {
     }
   }
 
-  /** `glass` makes the casts see-through so moving dots inside them show. */
-  show(options: { cut: boolean; face: number; hidden: ReadonlySet<PartId>; glass: boolean; ghostSinuses: boolean; selected?: PartId }) {
-    const { cut, face, hidden, glass, ghostSinuses, selected } = options;
+  /** `glass` makes the casts see-through so moving dots inside them show. `extras` (0 to 1) fades in what shows through tissue. */
+  show(options: { axis?: Axis; face: number; hidden: ReadonlySet<PartId>; glass: boolean; ghostSinuses: boolean; selected?: PartId; extras: number }) {
+    const { axis, face, hidden, glass, ghostSinuses, selected, extras } = options;
+    const cut = axis !== undefined;
+    for (const { solid, ghost } of this.tubes) {
+      solid.visible = cut;
+      ghost.visible = cut && extras > 0;
+      ghost.material.opacity = 0.4 * extras;
+      // From the side, the near half of the head is gone, and its tubes go with it.
+      solid.material.clippingPlanes = ghost.material.clippingPlanes = axis === 'side' ? this.clip : null;
+    }
     for (const [id, { cast, wall }] of this.parts) {
       if (wall) wall.visible = cut;
-      const isSinus = id !== 'cavity' && id !== 'nasopharynx' && id !== 'mouth' && id !== 'eustachian' && !!wall;
-      cast.visible = cut ? ghostSinuses && isSinus : face < 1 && !hidden.has(id);
+      cast.visible = cut ? ghostSinuses && extras > 0 && SINUSES.includes(id) : face < 1 && !hidden.has(id);
       const material = cast.material as MeshStandardMaterial;
       const dimmed = selected !== undefined && selected !== id;
-      material.opacity = cut ? 0.3 : glass ? (dimmed ? 0.25 : 0.5) : dimmed ? 0.35 : 1;
+      material.opacity = cut ? 0.3 * extras : glass ? (dimmed ? 0.25 : 0.5) : dimmed ? 0.35 : 1;
       const clear = material.opacity < 1;
       if (material.transparent !== clear) material.needsUpdate = true;
       material.transparent = clear;
