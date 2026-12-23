@@ -7,7 +7,7 @@ import { smax, type Field } from '../anatomy/sdf';
 import { EYE, NECK_CUT, head, skin } from '../anatomy/shape';
 import type { Axis } from './cut';
 import { surfaceNets, withMirror, type Surface } from './surface-nets';
-import { giveWay, hole, wallMaterial } from './walls';
+import { addDistances, giveWay, hole, wallMaterial } from './walls';
 
 type AirPart = (typeof AIR_PARTS)[number];
 type ModelPart = AirPart | (typeof SOLID_PARTS)[number];
@@ -15,7 +15,7 @@ const isAir = (id: ModelPart): id is AirPart => (AIR_PARTS as readonly PartId[])
 
 /** How finely each part is meshed, in mm. */
 const CELLS: Record<ModelPart, number> = {
-  cavity: 0.75, nasopharynx: 1.2, mouth: 1.3, maxillary: 1,
+  cavity: 0.75, nasopharynx: 0.7, mouth: 1.3, maxillary: 1,
   frontal: 0.9, ethmoidAnterior: 0.65, ethmoidPosterior: 0.65, sphenoid: 0.9, eustachian: 0.5, earCanal: 0.6, tearDuct: 0.6,
   septum: 0.6, inferior: 0.75, middle: 0.65, superior: 0.55,
 };
@@ -150,6 +150,8 @@ export class Model {
 
   private addPart(id: ModelPart) {
     const geometry = toGeometry(build(id));
+    const inTheWay = COMING_THROUGH[id];
+    addDistances(geometry, id, inTheWay);
     const { color } = PARTS[id];
     const add = <M extends MeshStandardMaterial>(material: M, renderOrder = 0) => {
       const mesh = new Mesh(geometry, material);
@@ -159,8 +161,7 @@ export class Model {
     };
     // Always counted as transparent, so nothing has to be compiled again when it fades.
     const material = new MeshStandardMaterial({ color, roughness: 0.55, transparent: true, emissive: color });
-    const inTheWay = COMING_THROUGH[id];
-    const meshes: PartMeshes = { cast: add(inTheWay ? giveWay(material, inTheWay) : material) };
+    const meshes: PartMeshes = { cast: add(inTheWay ? giveWay(material) : material) };
     this.parts.set(id, meshes);
     if (!isAir(id)) return;
 

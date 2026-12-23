@@ -8,6 +8,7 @@ import { Flow } from './flow';
 import { Labels } from './labels';
 import { Model } from './model';
 import { Overlay } from './overlay';
+import { Pace } from './pace';
 import { axisOf, type View } from './cut';
 import { Slice } from './slice';
 import { GLASS_FACE, SLIDE_MS, VIEW_CHANGE_MS, between, presence, turns, type Look } from './transition';
@@ -61,6 +62,8 @@ interface Page {
 export class Viewer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
+  /** The moving dots, drawn over the head. */
+  private readonly dots = new Scene();
   private readonly camera = new PerspectiveCamera(FOV, 1, 10, 2500);
   private readonly controls: OrbitControls;
   private readonly slice = new Slice();
@@ -76,6 +79,10 @@ export class Viewer {
   private look?: Look;
   private change?: { from: Look; before: ViewState; start: number; duration: number };
   private readonly overlay: Overlay;
+  /** A copy of the head as it is on screen, without the dots. While only they move, nothing else has to be drawn again. */
+  private readonly still: Overlay;
+  private isStill = false;
+  private readonly pace: Pace;
   private glide?: { fromPosition: Vector3; fromTarget: Vector3; toPosition: Vector3; toTarget: Vector3; start: number; duration: number };
   private shot: Shot = SHOTS.side;
   private touched = false;
@@ -87,6 +94,8 @@ export class Viewer {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.localClippingEnabled = true;
     this.overlay = new Overlay(this.renderer);
+    this.still = new Overlay(this.renderer);
+    this.pace = new Pace(this.renderer, () => this.draw());
     this.labels = new Labels(labelLayer, onPick);
 
     const key = new DirectionalLight('#fff4e6', 2.1);
@@ -96,7 +105,8 @@ export class Viewer {
     fill.position.set(0.9, -0.3, 0.5);
     this.camera.add(fill);
     this.scene.add(this.camera, new AmbientLight('#ffffff', 0.5), new HemisphereLight('#ffffff', '#b59a90', 0.9));
-    this.scene.add(this.model.group, this.slice.mesh, this.breath.group, this.drains.group);
+    this.scene.add(this.model.group, this.slice.mesh);
+    this.dots.add(this.breath.group, this.drains.group);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !this.calm.matches;
@@ -130,7 +140,7 @@ export class Viewer {
     this.renderer.render(this.scene, this.camera);
     this.overlay.keep();
     this.overlay.draw(0);
-    this.paint(performance.now());
+    this.render(performance.now());
   }
 
   /** `animate` makes the change gradual. */
@@ -222,8 +232,13 @@ export class Viewer {
     this.draw();
   }
 
-  /** Asks for one frame. Nothing is drawn while nothing moves. */
+  /** Asks for a new picture. Nothing is drawn while nothing moves. */
   private draw() {
+    this.isStill = false;
+    this.nextFrame();
+  }
+
+  private nextFrame() {
     if (this.queued) return;
     this.queued = true;
     requestAnimationFrame((now) => { this.queued = false; this.render(now); });
@@ -252,12 +267,25 @@ export class Viewer {
       if (state.breath) this.breath.update(now / 1000);
       if (state.drains) this.drains.update(now / 1000);
     }
-    this.paint(now);
+    if (this.isStill) this.still.draw(1);
+    else {
+      this.pace.before(now);
+      this.paint(now);
+      this.placeLabels(state);
+      this.isStill = flowing && !this.change && !this.glide;
+      if (this.isStill) this.still.keep();
+    }
+    this.renderer.autoClear = false;
+    this.renderer.render(this.dots, this.camera);
+    this.renderer.autoClear = true;
+    if (flowing || this.glide || this.change) this.nextFrame();
+  }
+
+  private placeLabels(state: ViewState) {
     this.labels.update({
       camera: this.camera, width: this.size.x, height: this.size.y, insets: this.insets, axis: axisOf(state.view), at: state.cut,
       hidden: state.hidden, selected: state.selected, visible: state.labels && !this.change && (state.face < 1 || !!axisOf(state.view)),
     });
-    if (flowing || this.glide || this.change) this.draw();
   }
 
   private listenForTaps(onPick: (id: PartId | undefined) => void) {

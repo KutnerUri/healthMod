@@ -57,6 +57,8 @@ float ${name}(vec3 p) {
 const lobes = (points: readonly (readonly [number, number, number])[]) =>
   points.map(([x, y, r]) => `d = smin(d, ellipsoid(p, ${vec([x, y, 3 - x * x * 0.009])}, ${vec([r, r, 4.2])}), 3.0);`).join(' ');
 
+const SHELVES: Partial<Record<PartId, string>> = { inferior: 'shelves(p).x', middle: 'shelves(p).y', superior: 'shelves(p).z' };
+
 /** The same shortcut as in parts.ts: far away, the distance to the box will do. */
 const bounded = (id: PartId) => {
   const { box, mirror }: Part = PARTS[id];
@@ -65,7 +67,7 @@ float near_${id}(vec3 p) {
   vec3 q = ${mirror ? 'vec3(abs(p.x), p.yz)' : 'p'};
   vec3 out_ = max(${vec(box.min)} - q, q - ${vec(box.max)});
   float gap = max(out_.x, max(out_.y, out_.z));
-  return gap > 3.5 ? gap : ${id}(p);
+  return gap > 3.5 ? gap : ${SHELVES[id] ?? `${id}(p)`};
 }`;
 };
 
@@ -123,13 +125,22 @@ float nostril(vec3 p) {
 ${turbinate('inferior', s.TURBINATES.inferior)}
 ${turbinate('middle', s.TURBINATES.middle)}
 ${turbinate('superior', s.TURBINATES.superior)}
+// The shelves shape the cavity and are parts of their own, so they are worked out once per point for both.
+vec3 shelvesAt = vec3(FAR), shelvesThere;
+vec3 shelves(vec3 p) {
+  p.x = abs(p.x);
+  if (shelvesAt != p) { shelvesAt = p; shelvesThere = vec3(inferior(p), middle(p), superior(p)); }
+  return shelvesThere;
+}
 float cavity(vec3 p) {
   float ax = abs(p.x);
   float bridge = mix(20.0, 4.5, ramp(5.0, 13.0, p.z) * ramp(12.0, 20.0, p.y));
   float wall = min(min(wallByHeight(p.y), wallCapByDepth(p.z)), bridge);
   float passage = smax(outline(p.zy), ax - wall, 3.0);
   float hull = smax(smin(passage, nostril(p), 3.0), ${f(s.SEPTUM_HALF)} - ax, 0.8);
-  return hull > 4.0 ? hull : smax(hull, -min(inferior(p), min(middle(p), superior(p))), 0.6);
+  if (hull > 4.0) return hull;
+  vec3 d = shelves(p);
+  return smax(hull, -min(d.x, min(d.y, d.z)), 0.6);
 }
 float septum(vec3 p) { return smax(outline(p.zy) - 1.0, max(abs(p.x) - ${f(s.SEPTUM_HALF)}, -50.0 - p.z), 0.8); }
 
@@ -211,6 +222,8 @@ float head(vec3 p) {
   d = smin(d, ellipsoid(q, vec3(0.0, 2.0, -46.0), vec3(61.0, 74.0, 57.0)), 18.0);
   d = smin(d, ellipsoid(q, vec3(0.0, -49.0, -21.0), vec3(33.0, 22.0, 31.0)), 16.0);
   d = smin(d, ellipsoid(q, vec3(36.0, 12.0, -13.0), vec3(19.0, 19.0, 20.0)), 14.0);
+  // Pieces too far away to shape the skin here are skipped, which only changes distances deep inside or far outside.
+  if (p.z > -25.0) {
   d = smax(d, -ellipsoid(q, vec3(31.0, 42.0, 18.0), vec3(17.0, 11.0, 14.0)), 10.0);
   d = smin(d, eye(p) - 1.4, 4.0);
   d = smin(d, capsule(q, vec3(9.0, 56.0, 7.0), vec3(37.0, 57.0, -2.0), 6.0, 6.0), 9.0);
@@ -222,10 +235,15 @@ float head(vec3 p) {
   d = smin(d, capsule(q, vec3(0.0, -9.0, 9.0), vec3(0.0, 1.0, 15.0), 7.5, 6.0), 5.0);
   d = smin(d, capsule(q, vec3(0.0, -17.5, 12.5), vec3(20.0, -21.5, 3.5), 5.0, 2.5), 4.0);
   d = smin(d, capsule(q, vec3(0.0, -28.5, 11.5), vec3(18.0, -24.5, 3.5), 5.2, 2.5), 2.0);
+  }
+  if (q.x > 45.0) {
   float ear = smax(ellipsoid(q, vec3(70.0, 32.0, -88.0), vec3(7.0, 29.0, 17.0)), -ellipsoid(q, vec3(78.0, 35.0, -85.0), vec3(7.0, 20.0, 10.0)), 4.0);
   d = smin(d, ear, 4.0);
+  }
+  if (q.y < 26.0) {
   float neck = length(vec2(q.x, (q.z + 90.0) * 1.02)) - 48.0;
   d = smin(d, max(neck, q.y - 10.0), 14.0);
+  }
   return smax(d, ${f(s.NECK_CUT)} - q.y, 8.0);
 }
 
@@ -287,8 +305,11 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-/** Looks at `samples` points within each pixel (up to 4) and averages them, for smooth edges. */
-export const cutFragment = (samples: number) => /* glsl */ `
+/**
+ * Averages up to 4 points within each pixel, for smooth edges. Most pixels lie well inside one tissue:
+ * when two points on opposite sides of the pixel agree, the other two are skipped.
+ */
+export const cutFragment = /* glsl */ `
 varying vec3 vPoint;
 uniform int selected;
 ${anatomy}
@@ -297,14 +318,17 @@ ${partColorTable}
 void main() {
   const vec2 offsets[4] = vec2[](vec2(-0.125, -0.375), vec2(0.125, 0.375), vec2(0.375, -0.125), vec2(-0.375, 0.125));
   vec3 right = dFdx(vPoint), up = dFdy(vPoint);
-  vec3 sum = vec3(0.0);
+  vec4 sum = vec4(0.0), first, second;
   float count = 0.0;
-  for (int i = 0; i < ${samples}; i++) {
+  for (int i = 0; i < 4; i++) {
+    if (i == 2 && first == second) break;
     Tissue t = tissueAt(vPoint + right * offsets[i].x + up * offsets[i].y);
-    if (t.solid < -0.2) continue; // the face reaches a little into the air, to hide hairline gaps
-    sum += t.part >= 0 && t.part == selected ? mix(partColors[t.part], vec3(1.0), ${f(SELECTED_LIFT)}) : t.color;
+    // The face reaches a little into the air, to hide hairline gaps.
+    vec4 seen = t.solid < -0.2 ? vec4(0.0) : vec4(t.part >= 0 && t.part == selected ? mix(partColors[t.part], vec3(1.0), ${f(SELECTED_LIFT)}) : t.color, 1.0);
+    if (i == 0) first = seen; else if (i == 1) second = seen;
+    sum += seen;
     count += 1.0;
   }
-  if (count == 0.0) discard;
-  gl_FragColor = vec4(sum / count, count / ${f(samples)}); // the edge covers part of the pixel
+  if (sum.a == 0.0) discard;
+  gl_FragColor = vec4(sum.rgb / sum.a, sum.a / count); // the edge covers part of the pixel
 }`;

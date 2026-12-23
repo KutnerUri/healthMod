@@ -19,7 +19,7 @@ export class Slice {
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     this.mesh = new Mesh(geometry, new ShaderMaterial({
       vertexShader: cutVertex,
-      fragmentShader: cutFragment(4),
+      fragmentShader: cutFragment,
       ...COVERAGE,
       uniforms: { selected: { value: -1 } },
       side: DoubleSide,
