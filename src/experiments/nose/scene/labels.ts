@@ -3,6 +3,7 @@ import { PARTS, type PartId } from '../anatomy/parts';
 import { nearestPart } from '../anatomy/tissue';
 import type { Vec3 } from '../anatomy/sdf';
 import { AXES, cutPoint, type Axis } from './cut';
+import type { Insets } from './viewer';
 
 interface Label {
   text: string;
@@ -55,8 +56,8 @@ export class Labels {
 
   constructor(private readonly layer: HTMLElement, private readonly onPick: (id: PartId) => void) {}
 
-  update(options: { camera: Camera; width: number; height: number; axis?: Axis; at: number; hidden: ReadonlySet<PartId>; selected?: PartId; visible: boolean }) {
-    const { camera, width, height, axis, at, hidden, selected, visible } = options;
+  update(options: { camera: Camera; width: number; height: number; insets: Insets; axis?: Axis; at: number; hidden: ReadonlySet<PartId>; selected?: PartId; visible: boolean }) {
+    const { camera, width, height, insets, axis, at, hidden, selected, visible } = options;
     const list = LABELS[axis ?? 'air'];
     const wanted = !visible ? [] : list.filter((label) => (axis ? this.isInCut(label, axis, at) : !hidden.has(label.part!)));
     if (selected) wanted.sort((a, b) => Number(b.part === selected) - Number(a.part === selected));
@@ -68,7 +69,7 @@ export class Labels {
       this.v.set(...position).project(camera);
       const x = ((this.v.x + 1) / 2) * width, y = ((1 - this.v.y) / 2) * height;
       const w = label.text.length * 6.6 + 18;
-      if (this.v.z > 1 || x < w / 2 || x > width - w / 2 || y < 14 || y > height - 14) continue;
+      if (this.v.z > 1 || x < insets.left + w / 2 || x > width - w / 2 || y < insets.top + 14 || y > height - insets.bottom - 14) continue;
       if (placed.some((p) => Math.abs(p.y - y) < 25 && Math.abs(p.x - x) < (p.w + w) / 2 + 3)) continue;
       placed.push({ x, y, w });
       shown.add(label);

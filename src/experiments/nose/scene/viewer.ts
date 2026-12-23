@@ -47,6 +47,17 @@ const castOpacity = ({ view, hidden, selected, breath, drains }: ViewState, id: 
 };
 const castGlow = ({ view, selected }: ViewState, id: PartId) => Number(!axisOf(view) && selected === id);
 
+export interface Insets { top: number; bottom: number; left: number }
+
+/** What the viewer needs from the page around it. */
+interface Page {
+  /** Room at the edges of the canvas that is covered by controls, in pixels. */
+  insets: () => Insets;
+  onPick: (id: PartId | undefined) => void;
+  /** The visitor turned, moved or zoomed the model. */
+  onTurn: () => void;
+}
+
 export class Viewer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -59,6 +70,7 @@ export class Viewer {
   private readonly labels: Labels;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly size = new Vector2();
+  private insets: Insets = { top: 0, bottom: 0, left: 0 };
   private state?: ViewState;
   /** What is on screen now, which differs from `state` during a change. */
   private look?: Look;
@@ -69,7 +81,8 @@ export class Viewer {
   private touched = false;
   private queued = false;
 
-  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, onPick: (id: PartId | undefined) => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, private readonly page: Page) {
+    const { onPick, onTurn } = page;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.localClippingEnabled = true;
@@ -89,7 +102,10 @@ export class Viewer {
     this.controls.enableDamping = !this.calm.matches;
     this.controls.minDistance = 60;
     this.controls.maxDistance = 1100;
-    this.controls.addEventListener('change', () => this.draw());
+    this.controls.addEventListener('change', () => {
+      if (this.touched) onTurn();
+      this.draw();
+    });
     this.controls.addEventListener('start', () => { this.glide = undefined; this.touched = true; });
 
     // Smooth edges need something solid to mix with, so the page's background is drawn too.
@@ -186,7 +202,9 @@ export class Viewer {
 
   private place({ from, target, radius }: Shot) {
     const half = (FOV * Math.PI) / 360;
-    const distance = radius / Math.tan(half) / Math.min(1, this.camera.aspect);
+    // Fit into the part of the canvas that no control covers.
+    const free = Math.min(this.size.x - this.insets.left, Math.max(120, this.size.y - this.insets.top - this.insets.bottom));
+    const distance = (radius / Math.tan(half)) * (this.size.y / free);
     const center = new Vector3(...target);
     return { target: center, position: new Vector3(...from).normalize().multiplyScalar(distance).add(center) };
   }
@@ -196,8 +214,10 @@ export class Viewer {
     if (!width || !height) return;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
     this.size.set(width, height);
+    this.insets = this.page.insets();
+    // Moves the middle of the picture to the middle of the free part.
+    this.camera.setViewOffset(width, height, -this.insets.left / 2, (this.insets.bottom - this.insets.top) / 2, width, height);
     if (!this.touched) this.frame(this.shot, true);
     this.draw();
   }
@@ -234,7 +254,7 @@ export class Viewer {
     }
     this.paint(now);
     this.labels.update({
-      camera: this.camera, width: this.size.x, height: this.size.y, axis: axisOf(state.view), at: state.cut,
+      camera: this.camera, width: this.size.x, height: this.size.y, insets: this.insets, axis: axisOf(state.view), at: state.cut,
       hidden: state.hidden, selected: state.selected, visible: state.labels && !this.change && (state.face < 1 || !!axisOf(state.view)),
     });
     if (flowing || this.glide || this.change) this.draw();
@@ -275,6 +295,7 @@ export class Viewer {
       e.preventDefault();
       this.glide = undefined;
       this.touched = true;
+      this.page.onTurn();
       const offset = this.camera.position.clone().sub(this.controls.target);
       const flat = Math.hypot(offset.x, offset.z);
       const around = Math.atan2(offset.x, offset.z) + turn[0];
