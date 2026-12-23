@@ -1,8 +1,9 @@
 ---
+import Explorer from '../explorer/Explorer.astro';
 import Base from '../layouts/Base.astro';
+import { partOf } from '../torso/anatomy/parts';
 import '../torso/labels.css';
 
-const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'], ['whole', 'From the front'], ['behind', 'From the back']];
 const sources = [
   ['https://pmc.ncbi.nlm.nih.gov/articles/PMC9732691', 'Kidney depth and body thickness on CT, 2022'],
   ['https://pmc.ncbi.nlm.nih.gov/articles/PMC5293443', 'Kidney depth in 167 kidney donors, 2017'],
@@ -18,153 +19,32 @@ const sources = [
   ['https://med.libretexts.org/Bookshelves/Anatomy_and_Physiology/Human_Anatomy_(OERI)/20%3A_Respiratory_System/20.03%3A_The_Lungs', 'Human Anatomy, the lungs'],
   ['https://www.merckmanuals.com/home/blood-disorders/spleen-disorders/overview-of-the-spleen', 'What the spleen does, Merck Manual'],
   ['https://humananatomy.host.dartmouth.edu/BHA/public_html/part_5/chapter_29.html', 'Basic Human Anatomy, the kidneys'],
-];
+] as const;
 ---
 
 <Base title="Where the organs sit" description="Turn, cut and look through a 3D model of the torso. See how deep the kidneys are, and what is in front of them.">
-  <main>
-    <div class="stage">
-      <canvas id="scene" tabindex="0" role="img" aria-label="3D model of the organs in the torso. Arrow keys turn it, plus and minus zoom."></canvas>
-      <div id="labels" class="torso-labels"></div>
-      <p id="seen" aria-live="off"></p>
-      <p id="loading">Building the model…</p>
-    </div>
-
-    <div class="panel">
-      <header>
-        <a class="home" href="/">← All experiments</a>
-        <h1>Where the organs sit</h1>
-      </header>
-
-      <section class="card" aria-live="polite">
-        <span id="step" class="step"></span>
-        <h2 id="card-title"></h2>
-        <p id="card-text"></p>
-        <p id="card-facts" class="facts"></p>
-        <div id="guides" class="guides" role="group" aria-label="Guides" hidden></div>
-        <div id="steps" class="steps">
-          <button id="back" type="button">Back</button>
-          <button id="next" type="button" class="primary">Next</button>
-        </div>
-      </section>
-
-      <div class="views" role="group" aria-label="View">
-        {views.map(([id, name]) => <button type="button" data-view={id}>{name}</button>)}
-      </div>
-
-      <div id="ribs" class="ribs" role="group" aria-labelledby="ribs-name">
-        <span id="ribs-name">Ribs</span>
-        <button type="button" data-ribs="solid">Solid</button>
-        <button type="button" data-ribs="glass">See-through</button>
-        <button type="button" data-ribs="off">Off</button>
-      </div>
-
-      <label class="slider">
-        <span id="slider-name"></span>
-        <input id="slider" type="range" />
-        <span class="ends"><span id="slider-low"></span><span id="slider-high"></span></span>
-      </label>
-
-      <button id="names" type="button">Labels</button>
-
-      <div id="parts">
-        <h2 class="parts-title">Organs</h2>
-        <ul id="organs"></ul>
-        <h2 class="parts-title">Landmarks</h2>
-        <ul id="landmarks"></ul>
-      </div>
-      <details class="sources">
-        <summary>Main sources</summary>
-        <ul>
-          {sources.map(([url, name]) => <li><a href={url}>{name}</a></li>)}
-        </ul>
-      </details>
-      <p class="disclaimer">
-        A simplified model of one average adult lying down, for intuition, not medical advice. Positions follow CT studies where possible.
-        In real people organs vary by a few centimeters, and move with breathing and posture.
-      </p>
-    </div>
-  </main>
+  <Explorer
+    title="Where the organs sit"
+    label="3D model of the organs in the torso. Arrow keys turn it, plus and minus zoom."
+    views={[['whole', 'Front'], ['behind', 'Back'], ['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut']]}
+    start="All organs"
+    guides={[
+      ['heart', 'Heart', 'Middle of the chest', partOf('heart').color],
+      ['lungs', 'Lungs', 'Around the heart', partOf('lungs').color],
+      ['gut', 'Stomach & gut', 'The path of food', partOf('stomach').color],
+      ['liver', 'Liver', 'Upper right', partOf('liver').color],
+      ['kidneys', 'Kidneys', 'At the back', partOf('leftKidney').color],
+      ['levels', 'Top to bottom', 'Level by level'],
+    ]}
+    menu="Ribs & parts"
+    toggles={[['names', 'Labels']]}
+    settings={[['ribs', 'Ribs', [['solid', 'Solid'], ['glass', 'See-through'], ['off', 'Off']]]]}
+    sources={sources}
+    disclaimer="A simplified model for intuition, not medical advice. Real bodies vary, and organs move as you breathe and change position."
+  />
 
   <script>
     import { start } from '../experiments/organs/app';
-    // Let the page paint before the model is built.
-    requestAnimationFrame(() => setTimeout(start));
+    start();
   </script>
 </Base>
-
-<style is:global>
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100svh; }
-  [hidden] { display: none !important; }
-  .stage { position: relative; overflow: hidden; }
-  #scene { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
-  #scene:active { cursor: grabbing; }
-  #scene:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
-  #seen { position: absolute; top: 12px; left: 16px; margin: 0; font-size: 13px; color: var(--muted); pointer-events: none; }
-  #loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); }
-  .name::before {
-    content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); margin-right: 5px;
-  }
-
-  .panel { overflow-y: auto; padding: 16px 18px 28px; border-left: 1px solid var(--line); }
-  .home { font-size: 12px; color: var(--muted); text-decoration: none; }
-  .home:hover { color: var(--ink); }
-  h1 { font-size: 20px; margin: 4px 0 12px; letter-spacing: -0.01em; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
-  .step { font-size: 12px; color: var(--muted); }
-  .card h2 { font-size: 17px; line-height: 1.25; margin: 2px 0 6px; }
-  .card p { margin: 0; }
-  #card-text { min-height: 7em; }
-  #card-text:has(~ .guides:not([hidden])) { min-height: 0; }
-  .card .facts { font-size: 13px; color: var(--muted); }
-  .card .facts:not(:empty) { margin-top: 6px; }
-  .guides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
-  .panel .guides button { text-align: left; min-height: 52px; }
-  .guides strong, .guides span { display: block; }
-  .guides strong::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--muted)); margin-right: 6px; }
-  .guides span { font-size: 12px; color: var(--muted); }
-  .ribs { display: flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 13px; }
-  .ribs button { flex: 1 1 auto; white-space: nowrap; }
-  #ribs-name { margin: 0 6px 0 2px; }
-  .steps { display: flex; gap: 8px; margin-top: 10px; }
-
-  .panel button {
-    font: inherit; font-size: 13px; color: var(--ink); background: var(--card); cursor: pointer;
-    border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 6px 10px;
-  }
-  .panel button:hover { border-color: var(--muted); }
-  .panel button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-  .panel .primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; flex: 1; }
-  .views { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 14px; }
-  .views button { grid-column: span 2; }
-  .views button:nth-child(n + 4) { grid-column: span 3; }
-  .slider { display: block; margin: 14px 2px; font-size: 13px; }
-  .slider input { display: block; width: 100%; height: 28px; margin: 0; accent-color: var(--ink); }
-  .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
-
-  .parts-title { font-size: 14px; margin: 20px 0 4px; }
-  #parts ul { list-style: none; margin: 0; padding: 0; }
-  #parts li { display: flex; border-top: 1px solid var(--line); }
-  #parts li:first-child { border-top: 0; }
-  #parts .name { flex: 1; text-align: left; background: none; border: 0; border-radius: 6px; padding-left: 6px; }
-  #parts .name[aria-pressed='true'] { background: var(--ink); }
-  #parts .off .name { opacity: 0.45; }
-  #parts .eye { display: none; background: none; border: 0; color: var(--muted); min-width: 52px; }
-  #parts.can-hide .eye { display: block; }
-  .sources { font-size: 13px; margin-top: 18px; }
-  .sources summary { cursor: pointer; padding: 6px 0; }
-  .sources ul { margin: 0; padding-left: 18px; }
-  .sources li { margin: 6px 0; }
-  .sources a { color: inherit; }
-  .disclaimer { font-size: 12px; color: var(--muted); margin: 18px 0 0; }
-
-  @media (max-width: 760px) {
-    main { display: block; height: auto; }
-    .stage { position: sticky; top: 0; z-index: 1; height: 50svh; background: var(--bg); border-bottom: 1px solid var(--line); }
-    .panel { border-left: 0; padding: 12px 14px 28px; }
-    header { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: baseline; }
-    h1 { font-size: 16px; margin: 0 0 8px; }
-    #card-text { min-height: 6em; }
-    #card-text:has(~ .guides:not([hidden])) { min-height: 0; }
-  }
-</style>

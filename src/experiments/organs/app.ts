@@ -1,22 +1,19 @@
+import { Explorer } from '../../explorer/explorer';
 import {
   AXES, PART_IDS, SHOTS, StomachContents, axisOf, depthAt, heightsOf, levelAt, middleOf, mountTorso, partOf, styleOf,
   type PartId, type Shot, type View, type ViewState,
 } from '../../torso';
-import { GUIDES, OPENINGS, START, type Guide, type Step } from './tour';
+import { GUIDES, GUIDE_FOR, LOOKS, OPENINGS, START, type GuideId, type Step } from './tour';
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-
-const CUT_WORDS = { side: ['their right', 'their left'], front: ['back', 'front'], top: ['hips', 'neck'] } as const;
+/** What the ends of the slider mean: [bottom, top]. */
+const CUT_WORDS = { side: ['right', 'left'], front: ['back', 'front'], top: ['hips', 'neck'] } as const;
 /** The back muscles start hidden, because they cover the kidneys from behind. */
 const HIDDEN_AT_FIRST: readonly PartId[] = ['muscles'];
-const SKIN_AT_FIRST = 0.35;
-
-/** An ordinary view, without the stomach's contents. */
-const EMPTY: Partial<ViewState> = { clear: [], marks: undefined, layers: undefined };
-/** Ribs can cover what is behind them, so they have a control of their own. */
-type Ribs = 'solid' | 'glass' | 'off';
-/** How long the opening picture stays before the camera moves. */
+const GLASS = 0.35;
+/** How long the opening picture stays before the skin turns to glass. */
 const OPENING_MS = 900;
+/** Ribs can cover what is behind them, so they have a setting of their own. */
+type Ribs = 'solid' | 'glass' | 'off';
 
 const cm = (mm: number) => `${Math.round(mm / 5) / 2} cm`;
 /** Where a part is, measured on the model. */
@@ -29,186 +26,141 @@ const facts = (id: PartId) => {
   return depth ? `${level}. At its middle, ${cm(depth.behind)} from the back and ${cm(depth.inFront)} from the front.` : `${level}.`;
 };
 
+const startOf = (view: View) => {
+  const axis = axisOf(view);
+  return axis ? AXES[axis].start : 0;
+};
+/** The view, cut and skin that a step asks for. */
+const pose = ({ view, cut = startOf(view), skin = GLASS }: Step) => ({ view, cut, skin });
+
 export async function start() {
-  const slider = $<HTMLInputElement>('slider');
-  const views = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')];
-  const ribButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-ribs]')];
-  /** What the card is about: the start menu, a step of a guide, or whatever the visitor looks at. */
-  let place: { guide: Guide; step: number } | 'menu' | undefined = 'menu';
+  const contents = new StomachContents();
+  let step = START;
+  /** What the step or the visitor asked for, before `picked` and `ribs`. */
+  let state: ViewState = { ...pose(START), names: true, hidden: new Set(HIDDEN_AT_FIRST), selected: [] };
+  let picked: PartId | undefined;
   /** What the visitor chose for the ribs. Until they do, each picture decides. */
   let ribs: Ribs | undefined;
-  let state: ViewState = { view: 'whole', cut: 0, skin: SKIN_AT_FIRST, names: true, hidden: new Set(HIDDEN_AT_FIRST), selected: [] };
+  /** Where the body is seen from, once the visitor turned it. */
+  let seen: string | undefined;
+  let opening: ReturnType<typeof setTimeout> | undefined;
 
-  const contents = new StomachContents();
-  const viewer = await mountTorso({
-    canvas: $<HTMLCanvasElement>('scene'), labels: $('labels'), layers: [contents], onPick: pick,
-    onTurn: (seen) => { if ($('seen').textContent !== seen) $('seen').textContent = seen; },
-  }).catch((error) => {
-    $('loading').textContent = error instanceof Error ? error.message : 'The model could not be shown.';
-    throw error;
-  });
-
-  const guideButtons = GUIDES.map((guide) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    const [part] = guide.parts;
-    if (part) button.style.setProperty('--dot', partOf(part).color);
-    const name = document.createElement('strong'), about = document.createElement('span');
-    name.textContent = guide.name;
-    about.textContent = guide.about;
-    button.append(name, about);
-    button.addEventListener('click', () => goTo({ guide, step: 0 }));
-    return button;
-  });
-  $('guides').append(...guideButtons);
-
-  const rows = PART_IDS.map(partRow);
-  for (const [i, row] of rows.entries()) $(partOf(PART_IDS[i]).landmark ? 'landmarks' : 'organs').append(row.element);
-
-  function update(change: Partial<ViewState>, { animate = true, shot }: { animate?: boolean; shot?: Shot } = {}) {
-    state = { ...state, ...change };
-    viewer.show(withRibs(state), { animate, shot });
-    render();
-  }
-
-  function withRibs(wanted: ViewState): ViewState {
+  /** The state as it is drawn. */
+  function drawn(): ViewState {
+    const hidden = new Set(state.hidden);
+    if (picked) hidden.delete(picked);
+    const wanted: ViewState = picked ? { ...state, hidden, selected: [picked], clear: [], marks: undefined, layers: undefined } : { ...state, hidden };
     // From the front they cover the most, so there they start out see-through.
-    const mode = ribs ?? (wanted.view === 'whole' && !wanted.hidden.has('ribs') && !wanted.selected.includes('ribs') ? 'glass' : undefined);
+    const mode = ribs ?? (state.view === 'whole' && !hidden.has('ribs') && picked !== 'ribs' ? 'glass' : undefined);
     if (!mode) return wanted;
-    const hidden = new Set(wanted.hidden);
     if (mode === 'off') hidden.add('ribs');
     else hidden.delete('ribs');
     const others = (wanted.clear ?? []).filter((id) => id !== 'ribs');
-    return { ...wanted, hidden, clear: mode === 'glass' ? [...others, 'ribs'] : others, solid: mode === 'solid' ? ['ribs'] : [] };
+    return { ...wanted, clear: mode === 'glass' ? [...others, 'ribs'] : others, solid: mode === 'solid' ? ['ribs'] : [] };
   }
 
-  function setRibs(mode: Ribs) {
-    ribs = mode;
-    update({ selected: state.selected.filter((id) => id !== 'ribs') });
+  function update(change: Partial<ViewState> = {}, { animate = true, shot }: { animate?: boolean; shot?: Shot } = {}) {
+    clearTimeout(opening);
+    state = { ...state, ...change };
+    if (shot) seen = undefined;
+    viewer.show(drawn(), { animate, shot });
   }
 
-  function pick(id: PartId | undefined) {
-    const guide = place === 'menu' && id && GUIDES.find(({ parts }) => parts.includes(id));
-    if (guide) return goTo({ guide, step: 0 });
-    if (!id && !state.selected.length) return;
-    const again = state.selected.length === 1 && state.selected[0] === id;
-    place = undefined;
-    const hidden = new Set(state.hidden);
-    if (id && !again) hidden.delete(id);
-    if (id === 'ribs') ribs = undefined;
-    update({ selected: id && !again ? [id] : [], hidden, ...EMPTY });
+  function goTo(next: Step, atOnce: boolean) {
+    step = next;
+    picked = undefined;
+    const { view, selected = [], without = [], clear = [], fed, shot = SHOTS[view] } = next;
+    update({
+      ...pose(next), selected, hidden: new Set([...HIDDEN_AT_FIRST, ...without]),
+      ...(fed ? { clear: ['stomach'], marks: OPENINGS, layers: [contents.id] } : { clear, marks: undefined, layers: undefined }),
+    }, { animate: !atOnce, shot });
   }
 
   function openView(view: View) {
-    const axis = axisOf(view);
-    // Undo what the tour hid, but keep what the visitor hid.
-    const hidden = place === undefined ? state.hidden : new Set(HIDDEN_AT_FIRST);
-    if (place === 'menu') state = { ...state, selected: [] };
-    place = undefined;
-    update({ view, cut: axis ? AXES[axis].start : 0, skin: SKIN_AT_FIRST, hidden, ...EMPTY }, { shot: SHOTS[view] });
+    // Everything the start card can lead to would be too much to point out in a cut.
+    const selected = step === START ? [] : step.selected ?? [];
+    update({ view, cut: startOf(view), skin: GLASS, selected, hidden: new Set(HIDDEN_AT_FIRST), clear: [], marks: undefined, layers: undefined }, { shot: SHOTS[view] });
   }
 
-  const stepOf = (at: { guide: Guide; step: number } | 'menu'): Step => (at === 'menu' ? START : at.guide.steps[at.step]);
-
-  function goTo(next: { guide: Guide; step: number } | 'menu') {
-    const focused = document.activeElement;
-    place = next;
-    const { view, cut, skin = SKIN_AT_FIRST, selected = [], without = [], clear = [], fed, shot = SHOTS[view] } = stepOf(next);
-    const axis = axisOf(view);
-    update({ view, cut: cut ?? (axis ? AXES[axis].start : 0), skin, selected, ...(fed ? { clear: ['stomach'], marks: OPENINGS, layers: [contents.id] } : { ...EMPTY, clear }), hidden: new Set([...HIDDEN_AT_FIRST, ...without]) }, { shot });
-    // The button that was pressed may be gone now, so keep the keyboard near it.
-    if (focused instanceof HTMLElement && focused !== document.body && !focused.checkVisibility()) (next === 'menu' ? guideButtons[0] : $('next')).focus({ preventScroll: true });
-  }
-
-  function render() {
-    const { view, cut, skin, selected, names } = state;
-    const axis = axisOf(view);
-    for (const button of views) button.setAttribute('aria-pressed', String(button.dataset.view === view));
-    $('names').setAttribute('aria-pressed', String(names));
-
-    const [min, max, value] = axis ? [AXES[axis].min, AXES[axis].max, cut] : [0, 1, skin];
-    Object.assign(slider, { min, max, step: axis ? 0.5 : 0.01, value });
-    const [low, high] = axis ? CUT_WORDS[axis] : ['none', 'solid'];
-    $('slider-name').textContent = axis === 'top' ? `Move the cut (level with ${levelAt(cut)})` : axis ? 'Move the cut' : 'Skin';
-    $('slider-low').textContent = low;
-    $('slider-high').textContent = high;
-
-    const only = selected.length === 1 ? selected[0] : undefined;
-    const card = place ? stepOf(place) : only ? { title: partOf(only).name, text: partOf(only).text } : { title: 'Look around', text: 'Drag to turn, pinch or scroll to zoom, and tap any part to see what it is and how deep it lies.' };
-    $('card-title').textContent = card.title;
-    $('card-text').textContent = card.text;
-    $('card-facts').textContent = !place && only ? facts(only) : '';
-    const tour = place === 'menu' ? undefined : place;
-    $('step').textContent = tour ? `${tour.guide.name}, ${tour.step + 1} of ${tour.guide.steps.length}` : place ? 'Start here' : only ? 'Selected part' : 'Explore';
-    $('guides').hidden = place !== 'menu';
-    $('steps').hidden = place === 'menu';
-    $('back').hidden = !tour;
-    $('next').textContent = tour && tour.step < tour.guide.steps.length - 1 ? 'Next' : 'Choose an organ';
-
-    // A cut goes through the ribs like through everything else.
-    $('ribs').hidden = !!axis;
-    const drawn = withRibs(state);
-    const mode: Ribs = drawn.hidden.has('ribs') ? 'off' : styleOf('ribs', drawn).solid === 1 ? 'solid' : 'glass';
-    for (const button of ribButtons) button.setAttribute('aria-pressed', String(button.dataset.ribs === mode));
-
-    // Cuts show everything they pass through, so hiding parts only makes sense for whole organs.
-    $('parts').classList.toggle('can-hide', !axis);
-    for (const row of rows) row.render();
-  }
-
-  function partRow(id: PartId) {
-    const element = document.createElement('li');
-    const name = document.createElement('button');
-    name.type = 'button';
-    name.className = 'name';
-    name.style.setProperty('--dot', partOf(id).color);
-    name.textContent = partOf(id).name;
-    name.addEventListener('click', () => {
-      // Nothing inside can be seen through solid skin.
-      if (!axisOf(state.view) && state.skin > 0.8) state = { ...state, skin: SKIN_AT_FIRST };
-      pick(id);
-    });
-    const eye = document.createElement('button');
-    eye.type = 'button';
-    eye.className = 'eye';
-    eye.addEventListener('click', () => {
-      if (id === 'ribs') return setRibs(withRibs(state).hidden.has('ribs') ? 'solid' : 'off');
+  const explorer = new Explorer<View, PartId, GuideId>({
+    guides: GUIDES,
+    start: START,
+    looks: LOOKS,
+    parts: [...PART_IDS].sort((a, b) => Number(!!partOf(a).landmark) - Number(!!partOf(b).landmark)).map((id) => {
+      const { name, color, text, landmark } = partOf(id);
+      return { id, name, color, group: landmark ? 'Landmarks' : 'Organs', get text() { return `${text} ${facts(id)}`; } };
+    }),
+    showing() {
+      const { view, cut, skin, names } = state;
+      const axis = axisOf(view);
+      const wanted = pose(step);
+      const now = drawn();
+      const [low, high] = axis ? CUT_WORDS[axis] : ['clear', 'skin'];
+      const level = axis === 'top' && cut !== wanted.cut ? `Cut level with ${levelAt(cut)}.` : undefined;
+      return {
+        view, hidden: now.hidden, selected: now.selected, toggles: { names },
+        isMoved: view !== wanted.view || cut !== wanted.cut || skin !== wanted.skin,
+        slider: axis
+          ? { min: AXES[axis].min, max: AXES[axis].max, step: 0.5, value: cut, low, high, label: 'Move the cut' }
+          : { min: 0, max: 1, step: 0.01, value: skin, low, high, label: 'How solid the skin is' },
+        settings: { ribs: axis ? undefined : now.hidden.has('ribs') ? 'off' : styleOf('ribs', now).solid === 1 ? 'solid' : 'glass' },
+        look: level || seen ? [level, `${seen ?? 'Seen from above'}.`].filter(Boolean).join(' ') : undefined,
+        // Cuts show everything they pass through, so hiding parts only makes sense for whole organs.
+        canHide: !axis,
+      };
+    },
+    onStart(atOnce) {
+      goTo(START, atOnce);
+      if (!atOnce || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      // Everyone recognizes a body from outside. So start there, and then look in.
+      viewer.show({ ...drawn(), skin: 1 }, { shot: SHOTS.whole });
+      opening = setTimeout(() => goTo(START, false), OPENING_MS);
+    },
+    onStep: (guide, index, atOnce) => goTo(GUIDES[guide][index], atOnce),
+    guideFor: (part) => GUIDE_FOR[part],
+    onView: openView,
+    onPick(part) {
+      picked = part;
+      if (part === 'ribs') ribs = undefined;
+      update();
+    },
+    onSlide: (value) => update(axisOf(state.view) ? { cut: value } : { skin: value }, { animate: false }),
+    onToggle: () => update({ names: !state.names }),
+    onSet(_, value) {
+      ribs = value as Ribs;
+      // A cut goes through the ribs like through everything else.
+      if (axisOf(state.view)) openView('whole');
+      else update();
+    },
+    onHide(part, hide) {
+      if (part === 'ribs') ribs = hide ? 'off' : 'solid';
       const hidden = new Set(state.hidden);
-      if (!hidden.delete(id)) hidden.add(id);
-      update({ hidden, selected: state.selected.filter((other) => !hidden.has(other)) });
-    });
-    element.append(name, eye);
-    return {
-      element,
-      render() {
-        const isHidden = withRibs(state).hidden.has(id);
-        name.setAttribute('aria-pressed', String(state.selected.includes(id)));
-        eye.textContent = isHidden ? 'Show' : 'Hide';
-        eye.setAttribute('aria-label', `${isHidden ? 'Show' : 'Hide'} ${partOf(id).name}`);
-        element.classList.toggle('off', isHidden && !axisOf(state.view));
-      },
-    };
-  }
+      if (hide) hidden.add(part);
+      else hidden.delete(part);
+      if (hide && picked === part) explorer.pick(undefined);
+      update({ hidden });
+    },
+    reveal() {
+      // Nothing inside can be seen through solid skin.
+      if (!axisOf(state.view) && state.skin > 0.8) update({ skin: GLASS });
+    },
+  });
+  explorer.labels.classList.add('torso-labels');
 
-  for (const button of views) button.addEventListener('click', () => openView(button.dataset.view as View));
-  for (const button of ribButtons) button.addEventListener('click', () => setRibs(button.dataset.ribs as Ribs));
-  $('names').addEventListener('click', () => update({ names: !state.names }));
-  slider.addEventListener('input', () => {
-    const value = Number(slider.value);
-    update(axisOf(state.view) ? { cut: value } : { skin: value }, { animate: false });
+  const viewer = await mountTorso({
+    canvas: explorer.canvas, labels: explorer.labels, layers: [contents],
+    insets: () => explorer.insets(),
+    onPick: (part) => explorer.pick(part),
+    onTurn(from, byVisitor) {
+      if (!byVisitor) return;
+      explorer.turned();
+      if (seen === from) return;
+      seen = from;
+      explorer.refresh();
+    },
+  }).catch((error) => {
+    explorer.fail(error instanceof Error ? error.message : 'The model could not be shown.');
+    throw error;
   });
-  $('back').addEventListener('click', () => {
-    if (!place || place === 'menu') return;
-    goTo(place.step ? { ...place, step: place.step - 1 } : 'menu');
-  });
-  $('next').addEventListener('click', () => {
-    if (place && place !== 'menu' && place.step < place.guide.steps.length - 1) goTo({ ...place, step: place.step + 1 });
-    else goTo('menu');
-  });
-
-  // Everyone recognizes a body from the front. So start there, and then look inside.
-  update({ skin: 1, hidden: new Set([...HIDDEN_AT_FIRST, ...(START.without ?? [])]) }, { animate: false, shot: SHOTS.whole });
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) goTo('menu');
-  else setTimeout(() => { if (place === 'menu') goTo('menu'); }, OPENING_MS);
-  $('loading').hidden = true;
+  explorer.start();
 }

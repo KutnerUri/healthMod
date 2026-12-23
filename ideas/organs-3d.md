@@ -106,7 +106,8 @@ around][ivc-ring]. A set of [95 livers][ivc-95] shows every stage from partly to
 - Start with what everyone knows: a solid body from the front. Then walk around it.
 - One continuous move per step. The camera, the glass and the cut share one clock, with soft starts and stops.
 - Longer turns take longer. Long ones pull back on the way, so you see where you are going.
-- Between two cuts the whole body shows. An old cut closes before a new one opens.
+- Between two cuts the body turns to glass, as on the nose page. The old cut slides shut while it fades, the same
+  organs stay in sight during the turn, and the new cut slides open the same way.
 - Cuts come to rest at an angle, with the body still visible under them, not as flat pictures.
 - A caption always says where you are looking from. With reduced motion set, steps switch at once.
 
