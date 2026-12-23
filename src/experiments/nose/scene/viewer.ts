@@ -1,16 +1,16 @@
-import { AmbientLight, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { PartId } from '../anatomy/parts';
 import { BREATH, DRAINS, SNIFF } from '../anatomy/paths';
-import { smoothstep, type Vec3 } from '../anatomy/sdf';
+import { clamp, lerp, smoothstep, type Vec3 } from '../anatomy/sdf';
 import { nearestPart, tissueAt } from '../anatomy/tissue';
 import { Flow } from './flow';
-import { Dissolve } from './dissolve';
 import { Labels } from './labels';
 import { Model } from './model';
+import { Overlay } from './overlay';
 import { axisOf, type View } from './cut';
 import { Slice } from './slice';
-import { SLIDE_MS, between, dissolves, type Look } from './transition';
+import { GLASS_FACE, SLIDE_MS, VIEW_CHANGE_MS, between, presence, turns, type Look } from './transition';
 
 export interface ViewState {
   view: View;
@@ -36,6 +36,17 @@ export const SHOTS: Record<View, Shot> = {
 };
 const FOV = 28;
 
+/** How a state looks at rest. */
+const lookOf = ({ view, cut, face }: ViewState): Look => (axisOf(view) ? { view, cut, face: GLASS_FACE, glass: 0 } : { view, cut: 0, face, glass: 1 });
+/** Shapes in the glass head step back for a selected one, and turn see-through when dots move inside them. Between two cuts they are plain. */
+const castOpacity = ({ view, hidden, selected, breath, drains }: ViewState, id: PartId) => {
+  if (hidden.has(id)) return 0;
+  if (axisOf(view)) return 1;
+  const isDimmed = selected !== undefined && selected !== id;
+  return breath || drains ? (isDimmed ? 0.25 : 0.5) : isDimmed ? 0.35 : 1;
+};
+const castGlow = ({ view, selected }: ViewState, id: PartId) => Number(!axisOf(view) && selected === id);
+
 export class Viewer {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
@@ -49,12 +60,10 @@ export class Viewer {
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly size = new Vector2();
   private state?: ViewState;
-  /** What is on screen now, which differs from `state` while the cut or face slides. */
+  /** What is on screen now, which differs from `state` during a change. */
   private look?: Look;
-  private slide?: { from: Look; start: number };
-  private readonly dissolve: Dissolve;
-  /** The last change dissolved, so the camera should already be in place under the fading picture. */
-  private jumped = false;
+  private change?: { from: Look; before: ViewState; start: number; duration: number };
+  private readonly overlay: Overlay;
   private glide?: { fromPosition: Vector3; fromTarget: Vector3; toPosition: Vector3; toTarget: Vector3; start: number; duration: number };
   private shot: Shot = SHOTS.side;
   private touched = false;
@@ -64,7 +73,7 @@ export class Viewer {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.localClippingEnabled = true;
-    this.dissolve = new Dissolve(this.renderer);
+    this.overlay = new Overlay(this.renderer);
     this.labels = new Labels(labelLayer, onPick);
 
     const key = new DirectionalLight('#fff4e6', 2.1);
@@ -83,62 +92,94 @@ export class Viewer {
     this.controls.addEventListener('change', () => this.draw());
     this.controls.addEventListener('start', () => { this.glide = undefined; this.touched = true; });
 
+    // Smooth edges need something solid to mix with, so the page's background is drawn too.
+    const paintBackground = () => {
+      this.renderer.setClearColor(new Color(getComputedStyle(document.body).backgroundColor), 1);
+      this.draw();
+    };
+    paintBackground();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBackground);
+
     this.listenForTaps(onPick);
     this.listenForKeys();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
-    this.model.paintWalls();
+    setTimeout(() => this.warmUp(), 300);
   }
 
-  /** `animate` makes the change gradual: small ones slide, and big ones dissolve. */
+  /** Draws the glass head once, unseen, so the graphics card does not stop to prepare it during the first turn. */
+  private warmUp() {
+    if (!this.state || this.change || this.look!.glass > 0) return;
+    this.model.poseGlass({ face: GLASS_FACE, eyes: true, opacity: () => 0.5, glow: () => 0 });
+    this.renderer.render(this.scene, this.camera);
+    this.overlay.keep();
+    this.overlay.draw(0);
+    this.paint(performance.now());
+  }
+
+  /** `animate` makes the change gradual. */
   show(next: ViewState, animate = false) {
-    const before = this.state;
     const now = performance.now();
-    const from = animate && !this.calm.matches ? this.look : undefined;
-    this.jumped = from !== undefined && dissolves(from, next);
-    if (this.jumped) {
-      this.paint(now);
-      this.dissolve.begin(now);
-    }
-    this.slide = from && !this.jumped && (from.cut !== next.cut || from.face !== next.face) ? { from, start: now } : undefined;
+    const before = this.state;
+    const changes = before && (before.view !== next.view || before.cut !== next.cut || before.face !== next.face
+      || before.breath !== next.breath || before.drains !== next.drains || before.selected !== next.selected);
+    this.change = animate && changes && !this.calm.matches
+      ? { from: this.look!, before, start: now, duration: turns(this.look!.view, next.view) ? VIEW_CHANGE_MS : SLIDE_MS }
+      : undefined;
     this.state = next;
-    if (before?.selected !== next.selected) this.model.paintWalls(next.selected);
-    this.applyLook(now);
+    this.look = this.change?.from ?? lookOf(next);
     this.draw();
   }
 
-  /** Puts the current look on screen: the wanted one, or one on the way to it. */
-  private applyLook(now: number) {
+  /** Draws the look of this moment: the wanted one, or one on the way to it. */
+  private paint(now: number) {
     const state = this.state!;
-    const t = this.slide ? Math.max(0, (now - this.slide.start) / SLIDE_MS) : 1;
-    const look: Look = this.slide && t < 1 ? between(this.slide.from, state, t) : { view: state.view, cut: state.cut, face: state.face };
-    if (t >= 1) this.slide = undefined;
-    this.look = look;
+    const t = this.change ? clamp((now - this.change.start) / this.change.duration, 0, 1) : 1;
+    if (t >= 1) this.change = undefined;
+    const { from, before } = this.change ?? { from: undefined, before: state };
+    const look = this.look = from ? between(from, lookOf(state), t) : lookOf(state);
+    const turning = from !== undefined && turns(from.view, state.view);
 
-    const axis = axisOf(look.view);
-    if (axis) this.slice.set(axis, look.cut, state.selected);
-    else this.slice.clear();
     // The dots draw on top of everything, so they have to fade with a face that turns solid.
-    const dots = axis ? 1 : 1 - smoothstep(0.6, 1, look.face);
-    this.model.show({
-      axis, face: look.face, hidden: state.hidden, glass: state.breath || state.drains, ghostSinuses: state.drains, selected: state.selected,
-    });
-    this.breath.setOpacity(state.breath ? dots : 0);
-    this.drains.setOpacity(state.drains ? dots : 0);
+    const seen = look.glass > 0.5 ? 1 - smoothstep(0.6, 1, look.face) : 1;
+    this.breath.setOpacity(seen * presence(before.breath, state.breath, turning, t));
+    this.drains.setOpacity(seen * presence(before.drains, state.drains, turning, t));
+
+    if (look.glass > 0) {
+      const eased = smoothstep(0, 1, t);
+      this.slice.clear();
+      this.model.poseGlass({
+        face: look.face,
+        // Eyeballs popping up between two cuts would only distract.
+        eyes: !axisOf(state.view) || !axisOf(before.view),
+        opacity: (id) => lerp(castOpacity(before, id), castOpacity(state, id), eased),
+        glow: (id) => lerp(castGlow(before, id), castGlow(state, id), eased),
+      });
+      this.renderer.render(this.scene, this.camera);
+    }
+    const axis = axisOf(look.view);
+    if (!axis || look.glass >= 1) return;
+    if (look.glass > 0) this.overlay.keep();
+    // Until halfway through a turn, it is still the old cut that shows.
+    const { selected } = turning && t < 0.5 ? before : state;
+    this.slice.set(axis, look.cut, selected);
+    this.model.poseCut(axis, presence(before.drains, state.drains, turning, t), selected);
+    this.renderer.render(this.scene, this.camera);
+    if (look.glass > 0) this.overlay.draw(look.glass);
   }
 
-  /** Moves the camera. `atOnce` skips the glide, as do a dissolve and a reduced-motion setting. */
+  /** Moves the camera. `atOnce` skips the glide, as does a reduced-motion setting. */
   frame(shot: Shot, atOnce = false) {
     this.shot = shot;
     this.touched = false;
     const { position, target } = this.place(shot);
-    if (atOnce || this.jumped || this.calm.matches) {
+    if (atOnce || this.calm.matches) {
       this.glide = undefined;
       this.camera.position.copy(position);
       this.controls.target.copy(target);
       this.controls.update();
     } else {
-      this.glide = { fromPosition: this.camera.position.clone(), fromTarget: this.controls.target.clone(), toPosition: position, toTarget: target, start: performance.now(), duration: SLIDE_MS };
+      this.glide = { fromPosition: this.camera.position.clone(), fromTarget: this.controls.target.clone(), toPosition: position, toTarget: target, start: performance.now(), duration: this.change?.duration ?? SLIDE_MS };
     }
     this.draw();
   }
@@ -171,7 +212,6 @@ export class Viewer {
   private render(now: number) {
     const state = this.state;
     if (!state) return;
-    if (this.slide) this.applyLook(now);
     if (this.glide) {
       const { fromPosition, fromTarget, toPosition, toTarget, start, duration } = this.glide;
       const t = Math.min(1, Math.max(0, (now - start) / duration));
@@ -195,14 +235,9 @@ export class Viewer {
     this.paint(now);
     this.labels.update({
       camera: this.camera, width: this.size.x, height: this.size.y, axis: axisOf(state.view), at: state.cut,
-      hidden: state.hidden, selected: state.selected, visible: state.labels && !this.slide && !this.dissolve.active && (state.face < 1 || !!axisOf(state.view)),
+      hidden: state.hidden, selected: state.selected, visible: state.labels && !this.change && (state.face < 1 || !!axisOf(state.view)),
     });
-    if (flowing || this.glide || this.slide || this.dissolve.active) this.draw();
-  }
-
-  private paint(now: number) {
-    this.renderer.render(this.scene, this.camera);
-    this.dissolve.draw(now);
+    if (flowing || this.glide || this.change) this.draw();
   }
 
   private listenForTaps(onPick: (id: PartId | undefined) => void) {
@@ -219,18 +254,15 @@ export class Viewer {
     const ray = new Raycaster();
     ray.setFromCamera(new Vector2((x / this.size.x) * 2 - 1, 1 - (y / this.size.y) * 2), this.camera);
     const axis = this.state && axisOf(this.state.view);
-    if (!axis) {
-      const hit = ray.intersectObjects(this.model.targets(), false)[0];
-      return hit && this.model.partOf(hit.object as never);
-    }
+    if (!axis) return this.model.castAt(ray);
     const face = ray.intersectObject(this.slice.mesh, false)[0];
     if (face) {
       const tissue = tissueAt(face.point.x, face.point.y, face.point.z);
       if (tissue.solid > 0) return tissue.part;
     }
     const { plane } = this.slice;
-    const wall = ray.intersectObjects(this.model.targets(), false).find((hit) => plane.distanceToPoint(hit.point) > 0);
-    return wall && nearestPart(wall.point.x, wall.point.y, wall.point.z);
+    const wall = this.model.wallAt(ray, (point) => plane.distanceToPoint(point) > 0);
+    return wall && nearestPart(wall.x, wall.y, wall.z);
   }
 
   private listenForKeys() {

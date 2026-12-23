@@ -74,7 +74,7 @@ const partColor = (id: PartId) => rgb(PARTS[id].color);
 /** Spaces lined with soft tissue; the others are hollows in bone. */
 const SOFT: readonly PartId[] = ['cavity', 'nasopharynx', 'mouth', 'eustachian', 'earCanal'];
 
-const anatomy = /* glsl */ `
+export const anatomy = /* glsl */ `
 #define FAR 1e6
 ${Object.entries(COLORS).map(([name, hex]) => `const vec3 ${name} = ${rgb(hex)};`).join('\n')}
 
@@ -277,6 +277,9 @@ Tissue tissueAt(vec3 p) {
   return Tissue(FLESH, depth, -1);
 }`;
 
+/** Colors by position in PART_IDS. */
+export const partColorTable = `const vec3 partColors[${PART_IDS.length}] = vec3[](${PART_IDS.map(partColor).join(', ')});`;
+
 export const cutVertex = /* glsl */ `
 varying vec3 vPoint;
 void main() {
@@ -289,11 +292,11 @@ export const cutFragment = (samples: number) => /* glsl */ `
 varying vec3 vPoint;
 uniform int selected;
 ${anatomy}
+${partColorTable}
 
 void main() {
   const vec2 offsets[4] = vec2[](vec2(-0.125, -0.375), vec2(0.125, 0.375), vec2(0.375, -0.125), vec2(-0.375, 0.125));
   vec3 right = dFdx(vPoint), up = dFdy(vPoint);
-  const vec3 partColors[${PART_IDS.length}] = vec3[](${PART_IDS.map(partColor).join(', ')});
   vec3 sum = vec3(0.0);
   float count = 0.0;
   for (int i = 0; i < ${samples}; i++) {
@@ -302,6 +305,6 @@ void main() {
     sum += t.part >= 0 && t.part == selected ? mix(partColors[t.part], vec3(1.0), ${f(SELECTED_LIFT)}) : t.color;
     count += 1.0;
   }
-  if (count < ${f(samples / 2)}) discard;
-  gl_FragColor = vec4(sum / count, 1.0);
+  if (count == 0.0) discard;
+  gl_FragColor = vec4(sum / count, count / ${f(samples)}); // the edge covers part of the pixel
 }`;

@@ -4,7 +4,7 @@ import { AIR_PARTS, PARTS, SOLID_PARTS } from '../anatomy/parts';
 import { BREATH, DRAINS, SNIFF, allAir } from '../anatomy/paths';
 import type { Field, Vec3 } from '../anatomy/sdf';
 import * as s from '../anatomy/shape';
-import { between, dissolves } from '../scene/transition';
+import { between, type Look } from '../scene/transition';
 
 const CELL = 0.8;
 const MIN = [-0.3, -40, -92], SIZE = [52, 125, 118]; // mm; the left side, down to the mid throat
@@ -107,14 +107,13 @@ test('the eardrum keeps the ear canal apart from the middle ear', () => {
   for (const p of samples) expect(Math.max(s.earCanal(...p), s.eustachian(...p))).toBeGreaterThan(0);
 });
 
-test('far-apart looks dissolve and near ones slide', () => {
-  const side = { view: 'side', cut: 2.7, face: 1 } as const, front = { view: 'front', cut: -15, face: 1 } as const;
-  expect(dissolves(side, front)).toBe(true);
-  expect(dissolves(front, { ...front, cut: -60 })).toBe(true);
-  expect(dissolves(side, { ...side, cut: 8 })).toBe(false);
-  expect(dissolves({ view: 'air', cut: 0, face: 0.35 }, { view: 'face', cut: 0, face: 1 })).toBe(false);
-  expect(between(side, { ...side, cut: 8 }, 0)).toEqual(side);
-  expect(between(side, { ...side, cut: 8 }, 1).cut).toBe(8);
+test('one cut turns into another by way of a glass head', () => {
+  const side: Look = { view: 'side', cut: 2.7, face: 0.35, glass: 0 }, front: Look = { view: 'front', cut: -15, face: 0.35, glass: 0 };
+  expect(between(side, front, 0)).toEqual(side);
+  expect(between(side, front, 1)).toEqual(front);
+  expect(between(side, front, 0.4999).glass).toBeCloseTo(1);
+  expect(between(side, front, 0.5)).toMatchObject({ view: 'front', glass: 1 });
+  expect(between(side, { ...side, cut: 8 }, 0.5)).toMatchObject({ cut: 5.35, glass: 0 });
 });
 
 test('the pituitary rests on the roof of the sphenoid sinus, with thin bone between', () => {

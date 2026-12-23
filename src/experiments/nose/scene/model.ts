@@ -1,47 +1,44 @@
 import {
-  BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshStandardMaterial,
-  ShaderMaterial, SphereGeometry, type Plane,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshStandardMaterial, ShaderMaterial, SphereGeometry, Plane, Vector3,
+  type Intersection, type MeshStandardMaterialParameters, type Raycaster,
 } from 'three';
 import { AIR_PARTS, PARTS, SOLID_PARTS, type Part, type PartId } from '../anatomy/parts';
 import { smax, type Field } from '../anatomy/sdf';
-import { EYE, NECK_CUT, head, nostril, skin } from '../anatomy/shape';
-import { COLORS, SELECTED_LIFT, nearestPart } from '../anatomy/tissue';
+import { EYE, NECK_CUT, head, skin } from '../anatomy/shape';
 import type { Axis } from './cut';
-import { surfaceNets, trim, withMirror, type Surface } from './surface-nets';
+import { surfaceNets, withMirror, type Surface } from './surface-nets';
+import { giveWay, hole, wallMaterial } from './walls';
 
-type ModelPart = (typeof AIR_PARTS)[number] | (typeof SOLID_PARTS)[number];
+type AirPart = (typeof AIR_PARTS)[number];
+type ModelPart = AirPart | (typeof SOLID_PARTS)[number];
+const isAir = (id: ModelPart): id is AirPart => (AIR_PARTS as readonly PartId[]).includes(id);
 
 /** How finely each part is meshed, in mm. */
 const CELLS: Record<ModelPart, number> = {
   cavity: 0.75, nasopharynx: 1.2, mouth: 1.3, maxillary: 1,
-  frontal: 0.9, ethmoidAnterior: 0.65, ethmoidPosterior: 0.65, sphenoid: 0.9, eustachian: 0.8, earCanal: 0.8, tearDuct: 0.6,
-  septum: 0.9, inferior: 0.75, middle: 0.65, superior: 0.55,
+  frontal: 0.9, ethmoidAnterior: 0.65, ethmoidPosterior: 0.65, sphenoid: 0.9, eustachian: 0.5, earCanal: 0.6, tearDuct: 0.6,
+  septum: 0.6, inferior: 0.75, middle: 0.65, superior: 0.55,
 };
-/** Neighbors that open into each other: the shared part of each surface is removed, leaving a real hole. */
-const JOINS: Partial<Record<ModelPart, readonly ModelPart[]>> = {
-  cavity: ['nasopharynx', 'maxillary', 'frontal', 'ethmoidAnterior', 'ethmoidPosterior', 'sphenoid', 'tearDuct'],
-  nasopharynx: ['cavity', 'mouth', 'eustachian'],
-  mouth: ['nasopharynx'],
-  maxillary: ['cavity'], frontal: ['cavity', 'ethmoidAnterior'], ethmoidAnterior: ['cavity', 'frontal'],
-  ethmoidPosterior: ['cavity'], sphenoid: ['cavity'], eustachian: ['nasopharynx'], earCanal: [], tearDuct: ['cavity'],
-};
+/** A plane that removes nothing. With a plane at all times, one shader serves every cut. */
+const NO_CUT = [new Plane(new Vector3(1, 0, 0), 1e4)];
+/** Fine enough for the nostrils and lips. */
+const SKIN_CELL = 1.2;
 
-/** `cast` is the closed shape of a part. `wall` has holes where it opens into its neighbors. */
-const build = (id: ModelPart): { cast: Surface; wall?: Surface } => {
+/** The closed surface of a part. */
+const build = (id: ModelPart): Surface => {
   const { field, box, mirror }: Part = PARTS[id];
-  const finish = (surface: Surface) => (mirror ? withMirror(surface) : surface);
-  // Air stops at the nostril rim and where the ear opens.
-  const inside: Field = id === 'cavity' || id === 'earCanal' ? (x, y, z) => smax(field(x, y, z), head(x, y, z), 0.5) : field;
-  const surface = surfaceNets(inside, box, CELLS[id]);
-  const joins = JOINS[id];
-  if (!joins) return { cast: finish(surface) };
-  const open: Field = (x, y, z) => {
-    // The skin mesh has its own lining just inside the nostril.
-    let d = Math.min(-0.6 - head(x, y, z), id === 'cavity' ? Math.max(nostril(x, y, z) - 1.2, y - 3, -1.6 - head(x, y, z)) : Infinity);
-    for (const other of joins) d = Math.min(d, PARTS[other].field(x, y, z) + 0.15);
-    return d;
-  };
-  return { cast: finish(surface), wall: finish(trim(surface, open)) };
+  let inside: Field = field;
+  let around = box;
+  // Air stops at the nostril rim and where the ear opens. The rim is rounded, as a thin sliver would come out ragged.
+  if (id === 'cavity' || id === 'earCanal') inside = (x, y, z) => smax(field(x, y, z), head(x, y, z), 2);
+  // Shelves run on into the bone. End them with a rounded cap just past the wall they grow from.
+  if (id === 'inferior' || id === 'middle' || id === 'superior') {
+    const end = box.max[0] + 0.5;
+    inside = (x, y, z) => smax(field(x, y, z), x - end, 1);
+    around = { min: box.min, max: [end + 2, box.max[1], box.max[2]] };
+  }
+  const surface = surfaceNets(inside, around, CELLS[id]);
+  return mirror ? withMirror(surface) : surface;
 };
 
 const toGeometry = ({ positions, normals, indices }: Surface) => {
@@ -95,21 +92,37 @@ const skinMaterial = () =>
 
 /** Shown whole in every cut, because they run at a slant and no flat cut can follow them. */
 const TUBES: readonly ModelPart[] = ['eustachian', 'earCanal'];
+/** Parts that show through the surface of another. */
+const COMING_THROUGH: Partial<Record<ModelPart, readonly PartId[]>> = { cavity: SOLID_PARTS, inferior: ['tearDuct'] };
 const SINUSES: readonly ModelPart[] = ['maxillary', 'frontal', 'ethmoidAnterior', 'ethmoidPosterior', 'sphenoid', 'tearDuct'];
 
-/** All meshes of the head, and how they look in each kind of view. */
+/** How the shapes of the glass head look: each one's opacity, and how much it glows as the selected part. */
+export interface GlassPose { face: number; eyes: boolean; opacity: (id: PartId) => number; glow: (id: PartId) => number }
+
+type Wall = ReturnType<typeof wallMaterial>;
+interface PartMeshes {
+  /** The closed shape, for the glass head. */
+  cast: Mesh<BufferGeometry, MeshStandardMaterial>;
+  /** The same surface seen from inside, with holes where it opens into its neighbors: what you see through a cut. */
+  wall?: Mesh;
+  /** The closed shape showing faintly through the tissue of a cut head. */
+  ghost?: Mesh<BufferGeometry, MeshStandardMaterial>;
+}
+
+/** All meshes of the head. It can pose as a cut head or as a glass head. */
 export class Model {
   readonly group = new Group();
-  private readonly parts = new Map<ModelPart, { cast: Mesh; wall?: Mesh; wallOwners?: (PartId | undefined)[] }>();
+  private readonly parts = new Map<ModelPart, PartMeshes>();
+  private readonly walls: Wall[] = [];
   private readonly skin: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly skinDepth: Mesh;
-  private readonly tubes: { solid: Mesh<BufferGeometry, MeshStandardMaterial>; ghost: Mesh<BufferGeometry, MeshStandardMaterial> }[] = [];
+  private readonly tubes: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
   private readonly eyes = new Group();
 
   constructor(private readonly clip: Plane[]) {
     for (const id of [...AIR_PARTS, ...SOLID_PARTS]) this.addPart(id);
 
-    const c = 2.4;
+    const c = SKIN_CELL;
     const half = surfaceNets(skin, { min: [-1.5 * c, NECK_CUT - 4, -180], max: [86, 164, 40] }, c);
     // Pull the edge onto the midline, so the two halves meet without overlapping.
     for (let i = 0; i < half.positions.length; i += 3) if (half.positions[i] < c / 2) half.positions[i] = half.normals[i] = 0;
@@ -136,95 +149,92 @@ export class Model {
   }
 
   private addPart(id: ModelPart) {
-    const { cast: closed, wall: open } = build(id);
-    const cast = new Mesh(toGeometry(closed), new MeshStandardMaterial({ color: PARTS[id].color, roughness: 0.55, side: DoubleSide }));
-    this.group.add(cast);
-    if (!open) {
-      this.parts.set(id, { cast });
-      return;
-    }
-    // The same surface seen from inside: the walls you look at through a cut.
-    const inner = toGeometry(open);
-    const p = inner.getAttribute('position');
-    const owners: (PartId | undefined)[] = [];
-    for (let i = 0; i < p.count; i++) owners.push(id === 'cavity' ? nearestPart(p.getX(i), p.getY(i), p.getZ(i)) : id);
-    inner.setAttribute('color', new BufferAttribute(new Float32Array(p.count * 3), 3));
-    const wall = new Mesh(inner, new MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: BackSide, clippingPlanes: this.clip }));
-    this.group.add(wall);
-    this.parts.set(id, { cast, wall, wallOwners: owners });
+    const geometry = toGeometry(build(id));
+    const { color } = PARTS[id];
+    const add = <M extends MeshStandardMaterial>(material: M, renderOrder = 0) => {
+      const mesh = new Mesh(geometry, material);
+      mesh.renderOrder = renderOrder;
+      this.group.add(mesh);
+      return mesh;
+    };
+    // Always counted as transparent, so nothing has to be compiled again when it fades.
+    const material = new MeshStandardMaterial({ color, roughness: 0.55, transparent: true, emissive: color });
+    const inTheWay = COMING_THROUGH[id];
+    const meshes: PartMeshes = { cast: add(inTheWay ? giveWay(material, inTheWay) : material) };
+    this.parts.set(id, meshes);
+    if (!isAir(id)) return;
 
-    if (TUBES.includes(id)) {
-      const color = PARTS[id].color;
-      const solid = new Mesh(inner, new MeshStandardMaterial({ color, roughness: 0.55, side: DoubleSide }));
-      // Shows through the tissue where the tube runs behind the cut.
-      const ghost = new Mesh(inner, new MeshStandardMaterial({ color, opacity: 0.4, transparent: true, depthTest: false, depthWrite: false }));
-      ghost.renderOrder = 20;
-      this.group.add(solid, ghost);
-      this.tubes.push({ solid, ghost });
-    }
+    const wall = (options?: MeshStandardMaterialParameters) => {
+      const made = wallMaterial(id, this.clip, options);
+      this.walls.push(made);
+      return made.material;
+    };
+    meshes.wall = add(wall());
+    if (SINUSES.includes(id)) meshes.ghost = add(new MeshStandardMaterial({ color, roughness: 0.55, transparent: true, depthTest: false, depthWrite: false }), 20);
+    // The second one shows through the tissue where the tube runs behind the cut.
+    if (TUBES.includes(id)) this.tubes.push(
+      add(wall({ roughness: 0.55, side: DoubleSide })),
+      add(wall({ side: FrontSide, opacity: 0.4, transparent: true, depthTest: false, depthWrite: false }), 20),
+    );
   }
 
-  /** Colors the walls, making the selected part stand out. */
-  paintWalls(selected?: PartId) {
-    const color = new Color();
-    const strong = new Color('#ffffff');
-    for (const { wall, wallOwners } of this.parts.values()) {
-      if (!wall || !wallOwners) continue;
-      const attribute = wall.geometry.getAttribute('color');
-      wallOwners.forEach((owner, i) => {
-        const isSelected = selected !== undefined && owner === selected;
-        color.set(!owner ? COLORS.LINING : PARTS[owner].color);
-        if (isSelected) color.lerp(strong, SELECTED_LIFT);
-        attribute.setXYZ(i, color.r, color.g, color.b);
-      });
-      attribute.needsUpdate = true;
-    }
-  }
-
-  /** `glass` makes the casts see-through so moving dots inside them show. */
-  show(options: { axis?: Axis; face: number; hidden: ReadonlySet<PartId>; glass: boolean; ghostSinuses: boolean; selected?: PartId }) {
-    const { axis, face, hidden, glass, ghostSinuses, selected } = options;
-    const cut = axis !== undefined;
-    for (const { solid, ghost } of this.tubes) {
-      solid.visible = cut;
-      ghost.visible = cut;
+  /** `ghosts` (0 to 1) is how clearly the sinuses show through the tissue. */
+  poseCut(axis: Axis, ghosts: number, selected?: PartId) {
+    for (const wall of this.walls) wall.select(selected);
+    for (const tube of this.tubes) {
+      tube.visible = true;
       // From the side, the near half of the head is gone, and its tubes go with it.
-      solid.material.clippingPlanes = ghost.material.clippingPlanes = axis === 'side' ? this.clip : null;
+      tube.material.clippingPlanes = axis === 'side' ? this.clip : NO_CUT;
     }
-    for (const [id, { cast, wall }] of this.parts) {
-      if (wall) wall.visible = cut;
-      cast.visible = cut ? ghostSinuses && SINUSES.includes(id) : face < 1 && !hidden.has(id);
-      const material = cast.material as MeshStandardMaterial;
-      const dimmed = selected !== undefined && selected !== id;
-      material.opacity = cut ? 0.3 : glass ? (dimmed ? 0.25 : 0.5) : dimmed ? 0.35 : 1;
-      const clear = material.opacity < 1;
-      if (material.transparent !== clear) material.needsUpdate = true;
-      material.transparent = clear;
-      material.depthWrite = !clear;
-      material.depthTest = !cut; // ghosts in a cut view show through the tissue
-      material.side = clear ? FrontSide : DoubleSide;
-      material.emissive.set(selected === id ? PARTS[id].color : '#000000');
-      material.emissiveIntensity = 0.3;
-      cast.renderOrder = cut ? 20 : clear ? 2 : 0;
+    for (const { cast, wall, ghost } of this.parts.values()) {
+      cast.visible = false;
+      if (wall) wall.visible = true;
+      if (ghost) {
+        ghost.visible = ghosts > 0;
+        ghost.material.opacity = 0.3 * ghosts;
+      }
     }
-    this.eyes.visible = !cut && face < 1;
-    const fade = cut ? 1 : face;
+    this.eyes.visible = false;
+    this.showSkin(1);
+  }
+
+  poseGlass({ face, eyes, opacity, glow }: GlassPose) {
+    for (const tube of this.tubes) tube.visible = false;
+    for (const [id, { cast, wall, ghost }] of this.parts) {
+      if (wall) wall.visible = false;
+      if (ghost) ghost.visible = false;
+      const solid = opacity(id);
+      cast.visible = face < 1 && solid > 0.004;
+      cast.material.opacity = solid;
+      cast.material.depthWrite = solid > 0.99;
+      cast.material.emissiveIntensity = 0.3 * glow(id);
+      cast.renderOrder = solid > 0.99 ? 0 : 2;
+    }
+    this.eyes.visible = eyes && face < 1;
+    this.showSkin(face);
+  }
+
+  private showSkin(fade: number) {
     this.skin.visible = this.skinDepth.visible = fade > 0.01;
     this.skin.material.uniforms.fade.value = fade;
   }
 
-  /** Meshes a tap can land on right now, nearest surface first when raycast. */
-  targets(): Mesh[] {
-    const out: Mesh[] = [];
-    for (const { cast, wall } of this.parts.values()) {
-      if (wall?.visible) out.push(wall);
-      else if (cast.visible) out.push(cast);
-    }
-    return out;
+  /** The nearest thing a tap hits in the glass head. */
+  castAt(ray: Raycaster): PartId | undefined {
+    const visible = [...this.parts].filter(([, { cast }]) => cast.visible);
+    const hit = ray.intersectObjects(visible.map(([, { cast }]) => cast), false)[0];
+    return visible.find(([, { cast }]) => cast === hit?.object)?.[0];
   }
 
-  partOf(mesh: Mesh): PartId | undefined {
-    for (const [id, { cast }] of this.parts) if (cast === mesh) return id;
-    return undefined;
+  /** The nearest wall a tap hits in the cut head, seen through its holes. */
+  wallAt(ray: Raycaster, isKept: (point: Vector3) => boolean): Vector3 | undefined {
+    let best: Intersection | undefined;
+    for (const [id, { wall }] of this.parts) {
+      if (!wall || !isAir(id)) continue;
+      const isHole = hole(id);
+      const hit = ray.intersectObject(wall, false).find(({ point: p }) => isKept(p) && isHole(p.x, p.y, p.z) > 0);
+      if (hit && (!best || hit.distance < best.distance)) best = hit;
+    }
+    return best?.point;
   }
 }

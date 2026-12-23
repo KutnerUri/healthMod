@@ -14,7 +14,7 @@ export function surfaceNets(field: Field, box: Box, cell: number): Surface {
 
   // Sample in blocks: where the middle of a block is far from the surface, one sample fills it all.
   const values = new Float32Array(nx * ny * nz);
-  const far = BLOCK * cell * 1.5;
+  const far = BLOCK * cell * 1.1;
   for (let bk = 0; bk < nz; bk += BLOCK)
     for (let bj = 0; bj < ny; bj += BLOCK)
       for (let bl = 0; bl < nx; bl += BLOCK) {
@@ -85,19 +85,6 @@ export function surfaceNets(field: Field, box: Box, cell: number): Surface {
     normals[i] = gx / length; normals[i + 1] = gy / length; normals[i + 2] = gz / length;
   }
   return { positions: new Float32Array(positions), normals, indices: new Uint32Array(indices) };
-}
-
-/** Drops triangles that lie wholly where `hidden` is negative, e.g. inside a space that joins this one. */
-export function trim(surface: Surface, hidden: Field): Surface {
-  const { positions: p, indices } = surface;
-  const gone = new Uint8Array(p.length / 3);
-  for (let i = 0; i < gone.length; i++) gone[i] = hidden(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) < 0 ? 1 : 0;
-  const kept: number[] = [];
-  for (let i = 0; i < indices.length; i += 3) {
-    const a = indices[i], b = indices[i + 1], c = indices[i + 2];
-    if (!(gone[a] && gone[b] && gone[c])) kept.push(a, b, c);
-  }
-  return { ...surface, indices: new Uint32Array(kept) };
 }
 
 /** Adds the mirror image across x = 0. */

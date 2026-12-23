@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, Plane, ShaderMateria
 import { PART_IDS, type PartId } from '../anatomy/parts';
 import { AXES, BOUNDS, type Axis } from './cut';
 import { cutFragment, cutVertex } from './cut-shader';
+import { COVERAGE } from './walls';
 
 /**
  * The flat face of a cut. The graphics card works out the tissue at every screen pixel, so it is as
@@ -18,8 +19,8 @@ export class Slice {
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     this.mesh = new Mesh(geometry, new ShaderMaterial({
       vertexShader: cutVertex,
-      // Dense screens hide jagged edges by themselves, and have many more pixels to work out.
-      fragmentShader: cutFragment(devicePixelRatio >= 2 ? 2 : 4),
+      fragmentShader: cutFragment(4),
+      ...COVERAGE,
       uniforms: { selected: { value: -1 } },
       side: DoubleSide,
     }));
