@@ -1,6 +1,6 @@
 # Where the organs sit
 
-A 3D torso you can turn, cut and tap, at `/organs/`. Code in `src/experiments/organs/`.
+A 3D torso you can turn, cut and tap, at `/organs/`. The page is in `src/experiments/organs/`, the body itself in `src/torso/`.
 
 ## The question it answers
 
