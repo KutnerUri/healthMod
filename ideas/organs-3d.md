@@ -75,6 +75,21 @@ is how the scans were made. Standing up moves the organs down, by about one vert
 | Kidney arteries | leave the aorta at L1 | T12 to L2 | [Mirjalili 2012][abdomen] |
 | Vertebral bodies, height | 17 mm at T1 to 27 mm at L4 | levels between are interpolated | [Vertebral heights 2025][vertebrae] |
 
+## Stomach and sleeping side
+
+- The stomach is J-shaped: the wide top (fundus) is up on the left, the outlet is low, near the midline.
+- In 57 people sent for reflux testing, acid was in the food pipe for a median 0.0% of the time on the left side,
+  0.6% on the back and 1.2% on the right. It also cleared fastest on the left ([Amsterdam][sleep], reported by
+  [HealthDay][sleep-news]). One author had ties to a maker of sleep position devices. A [review][sleep-review]
+  agrees that left is better.
+- The model keeps the same amount in the stomach and turns the body. The opening ends up above the contents on
+  the left side and below them on the right. How full it is (45%) is a choice, not a measurement.
+
+## Vena cava and liver
+
+The vein lies in a groove at the back of the liver. In one set of 30 livers, 30% wrapped [all the way
+around][ivc-ring]. A set of [95 livers][ivc-95] shows every stage from partly to fully covered.
+
 ## Where sources disagree
 
 - **Kidney middle, L1 or L2.** Many textbooks say L1. CT of living adults says L2 is the most common.
@@ -85,6 +100,15 @@ is how the scans were made. Standing up moves the organs down, by about one vert
   and the largest CT study say the top is further back, as modeled.
 - **Openings of the diaphragm, fork of the windpipe, bottom of the lungs.** CT puts all three lower than
   textbooks do. The model follows CT.
+
+## How the camera moves
+
+- Start with what everyone knows: a solid body from the front. Then walk around it.
+- One continuous move per step. The camera, the glass and the cut share one clock, with soft starts and stops.
+- Longer turns take longer. Long ones pull back on the way, so you see where you are going.
+- Between two cuts the whole body shows. An old cut closes before a new one opens.
+- Cuts come to rest at an angle, with the body still visible under them, not as flat pictures.
+- A caption always says where you are looking from. With reduced motion set, steps switch at once.
 
 ## What you can do with it
 
@@ -131,4 +155,9 @@ depth, hide parts, and follow a tour that starts with the kidneys.
 [aorta2]: https://pmc.ncbi.nlm.nih.gov/articles/PMC8423780
 [fork]: https://pubmed.ncbi.nlm.nih.gov/42593052/
 [ivc]: https://pmc.ncbi.nlm.nih.gov/articles/PMC9789330/
+[sleep]: https://dare.uva.nl/id/bfcda372-bcb9-477f-94b8-eeda98f32fb4
+[sleep-news]: https://www.healthday.com/healthpro-news/sleep-disorder/shorter-esophageal-acid-exposure-with-left-lateral-sleep-position-2656648517.html
+[sleep-review]: https://pmc.ncbi.nlm.nih.gov/articles/PMC10643078/
+[ivc-ring]: https://pmc.ncbi.nlm.nih.gov/articles/PMC1167633
+[ivc-95]: https://pmc.ncbi.nlm.nih.gov/articles/PMC5028591
 [vertebrae]: https://doi.org/10.1038/s41598-025-05091-0

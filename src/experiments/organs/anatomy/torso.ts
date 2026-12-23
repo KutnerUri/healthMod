@@ -163,18 +163,26 @@ export const cava: Shape = union(
 
 export const gallbladder: Shape = tube([[-34, 34, 50, 5], [-40, 24, 62, 9], [-48, 8, 76, 14], [-54, -4, 86, 14]]);
 export const pancreas: Shape = tube([[-34, -14, 44, 10], [-32, 6, 48, 14.5], [-14, 20, 54, 12], [10, 30, 54, 10.5], [38, 40, 38, 11], [62, 52, 22, 10.5], [84, 62, 6, 9]]);
+/** Without the food pipe, which is normally closed off. */
+const stomachBag = blend(10,
+  tube([[58, 108, 12, 27], [66, 92, 24, 33], [68, 66, 46, 32], [54, 36, 68, 27], [24, 16, 82, 20], [0, 22, 82, 15], [-18, 34, 74, 11]]),
+  tube([[21, 117, 24, 8], [33, 103, 22, 9], [48, 98, 18, 12]]),
+);
+/** Room inside the stomach, for what you eat and drink. */
+export const stomachRoom: Shape = grow(stomachBag, -3.5);
+/** From the stomach up. It passes in front of the aorta just above the diaphragm, and beside it higher up. */
+export const FOOD_PIPE: readonly Vec4[] = [[21, 119, 24, 7.5], [16, 134, 20, 7], [10, 152, 9, 7], [4, 172, -6, 6.5], [0, 198, -14, 6], [0, 220, -14, 6.5], [0, 250, -13, 7], [0, 320, -4, 7], [0, 380, 10, 7]];
 export const stomach: Shape = union(
-  blend(10,
-    tube([[58, 108, 12, 27], [66, 92, 24, 33], [68, 66, 46, 32], [54, 36, 68, 27], [24, 16, 82, 20], [0, 22, 82, 15], [-18, 34, 74, 11]]),
-    tube([[14, 116, 8, 8], [30, 102, 12, 9], [48, 98, 16, 12]]),
-  ),
-  tube([[14, 118, 8, 7.5], [8, 150, -2, 7], [2, 200, -9, 7], [0, 250, -13, 7], [0, 320, -4, 7], [0, 380, 10, 7]]), // the food pipe
+  stomachBag,
+  tube(FOOD_PIPE),
 );
 export const spleen: Shape = overlap(6, ellipsoid([95, 86, -28], [35, 56, 45], [-0.25, 1, -0.3], [1, 0.2, -0.5]), overlap(4, grow(DOME, -4), grow(CAVITY, -3)));
-export const liver: Shape = overlap(18,
+/** The hollow at the back of the liver, for the vena cava and the spine. The vein lies in it, open to the back. */
+const liverGroove = tube([[-8, 20, -4, 27], [-8, 90, -5, 27], [-10, 165, -4, 27]]);
+export const liver: Shape = without(8, overlap(18,
   overlap(8, blend(26, ellipsoid([-66, 58, 18], [88, 104, 90]), ellipsoid([4, 100, 50], [66, 40, 46])), overlap(6, grow(DOME, -4), grow(CAVITY, -3))),
   below([0.7, -1, -0.45], -67),
-);
+), liverGroove);
 
 /** Pouches along the colon: points about 9 mm apart, two wide and then two narrow. */
 const pouched = (points: readonly Vec4[]) => {

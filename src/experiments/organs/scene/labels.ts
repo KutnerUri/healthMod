@@ -22,12 +22,14 @@ const BURIED = {
   whole: ['spine', 'pelvis', 'leftKidney', 'rightKidney', 'ureters', 'aorta', 'cava', 'pancreas', 'diaphragm', 'spleen', 'windpipe'],
   behind: ['spine', 'pelvis', 'aorta', 'cava', 'heart', 'gallbladder', 'pancreas', 'stomach', 'windpipe', 'diaphragm', 'smallIntestine', 'bladder', 'colon'],
 } satisfies Record<string, PartId[]>;
-const BEHIND: Partial<Record<PartId, Vec3>> = { leftKidney: [70, 0, -34], rightKidney: [-70, -14, -34], spleen: [98, 90, -56], liver: [-95, 72, -45], lungs: [70, 200, -74], ribs: [-100, 120, -50] };
+const BEHIND: Partial<Record<PartId, Vec3>> = { cava: [-24, 22, 14], leftKidney: [70, 0, -34], rightKidney: [-70, -14, -34], spleen: [98, 90, -56], liver: [-95, 72, -45], lungs: [70, 200, -74], ribs: [-100, 120, -50] };
 
 const vertebraNames = (names: readonly string[], z: (middle: number) => number, x = 0) =>
   VERTEBRAE.filter(([name]) => names.includes(name)).map(([name, y, middle]) => mark(name, [x, y, z(middle)]));
-const ALL_LEVELS = VERTEBRAE.map(([name]) => name);
+const ALL_LEVELS: readonly string[] = VERTEBRAE.map(([name]) => name);
 const SIDES = [mark('Their left', [168, -175, 0]), mark('Their right', [-168, -175, 0])];
+
+const OPENINGS = [mark('Food pipe', [7, 165, 6]), mark('Way in', [23, 115, 24]), mark('Way out', [-18, 34, 74])];
 
 const landmarks = (view: View, cut: number): Label[] => {
   if (view === 'behind') return [...vertebraNames(['T1', 'T6', 'T12', 'L1', 'L2', 'L3', 'L5'], (z) => z - 62), ...SIDES];
@@ -81,7 +83,7 @@ function rulersFor(axis: Axis, cut: number, selected: readonly PartId[]): Ruler[
 
 export interface LabelOptions {
   camera: Camera; width: number; height: number; view: View; cut: number;
-  hidden: ReadonlySet<PartId>; selected: readonly PartId[]; names: boolean; visible: boolean;
+  hidden: ReadonlySet<PartId>; selected: readonly PartId[]; names: boolean; contents: boolean; visible: boolean;
 }
 
 /** Name tags and rulers pinned to the model. */
@@ -130,12 +132,12 @@ export class Labels {
     for (const [key, tag] of this.tags) tag.hidden = !shown.has(key);
   }
 
-  private contents({ view, cut, selected, hidden, camera }: LabelOptions) {
+  private contents({ view, cut, selected, hidden, contents, camera }: LabelOptions) {
     const axis = axisOf(view);
     const at = Math.round(cut / 2) * 2;
     // Turning a whole body around swaps which side is covered.
     const side = !axis && camera.position.z < 0 ? 'behind' : 'whole';
-    const key = [view, axis ? at : side, selected, [...hidden]].join();
+    const key = [view, axis ? at : side, selected, contents, [...hidden]].join();
     if (this.cache?.key !== key) {
       const chosen = (id: PartId | undefined) => id !== undefined && selected.includes(id);
       let labels: Label[];
@@ -146,7 +148,7 @@ export class Labels {
           .map((id) => label(id, (side === 'behind' && BEHIND[id]) || ON_ORGANS[id]));
       }
       labels.sort((a, b) => Number(chosen(b.part)) - Number(chosen(a.part)));
-      const marks = landmarks(axis ? view : side, at);
+      const marks = contents ? OPENINGS : landmarks(axis ? view : side, at).filter(({ text }) => axis || !hidden.has('spine') || !ALL_LEVELS.includes(text));
       // Vertebra names are what tells the height, so on whole organs they go first.
       labels = axis ? [...labels.slice(0, selected.length), ...marks, ...labels.slice(selected.length)] : [...marks, ...labels];
       this.cache = { key, labels, rulers: axis ? rulersFor(axis, at, selected) : [] };

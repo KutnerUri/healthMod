@@ -1,14 +1,14 @@
 import { AmbientLight, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { partAt, type PartId } from '../anatomy/parts';
-import { clamp, lerp, smoothstep, type Vec3 } from '../anatomy/shape';
-import { axisOf, type View } from './cut';
-import { Dissolve } from './dissolve';
+import { PART_IDS, partAt, type PartId } from '../anatomy/parts';
+import { clamp, lerp, type Vec3 } from '../anatomy/shape';
+import { AXES, axisOf, type View } from './cut';
 import { Labels } from './labels';
-import { Model } from './model';
+import { Model, styleOf, type Style } from './model';
+import { Overlay } from './overlay';
 import { Slice } from './slice';
 import type { Surfaces } from './surfaces';
-import { SLIDE_MS, between, dissolves, type Look } from './transition';
+import { GLASS_SKIN, STILL_MS, between, ease, moveTime, type Look } from './transition';
 
 export interface ViewState {
   view: View;
@@ -19,19 +19,37 @@ export interface ViewState {
   names: boolean;
   hidden: ReadonlySet<PartId>;
   selected: readonly PartId[];
+  /** Shows the stomach with something in it. */
+  contents: boolean;
 }
 /** Where the camera sits: a direction from the target, and how many mm around the target to fit. */
-export interface Shot { from: Vec3; target: Vec3; radius: number }
+export interface Shot {
+  from: Vec3; target: Vec3; radius: number;
+  /** Lays the body down, in degrees: 90 is on its left side, -90 on its right. */
+  roll?: number;
+}
+interface Place { offset: Vector3; target: Vector3; roll: number }
 
 export const SHOTS: Record<View, Shot> = {
   whole: { from: [0.18, 0.08, 1], target: [0, 62, 10], radius: 345 },
   behind: { from: [0.2, 0.12, -1], target: [0, 62, 0], radius: 345 },
-  side: { from: [-1, 0.04, 0.08], target: [0, 50, 15], radius: 270 },
-  front: { from: [0.06, 0.05, 1], target: [0, 50, 0], radius: 280 },
-  top: { from: [0, 1, 0.1], target: [0, 0, 14], radius: 180 },
+  side: { from: [-1, 0.12, 0.42], target: [0, 50, 15], radius: 270 },
+  front: { from: [0.3, 0.14, 1], target: [0, 50, 0], radius: 280 },
+  top: { from: [0.22, 1, 0.72], target: [0, -14, 10], radius: 195 },
 };
 const FOV = 26;
 const NEAREST = 250, FARTHEST = 3200;
+
+/** How a state looks at rest. */
+const lookOf = ({ view, cut, skin }: ViewState): Look => (axisOf(view) ? { view, cut, skin: GLASS_SKIN, glass: 0 } : { view, cut: 0, skin, glass: 1 });
+
+/** Says in words where you are looking from. */
+const describe = ({ x, y, z }: Vector3, roll: number) => {
+  const up = Math.atan2(y, Math.hypot(x, z)), around = Math.abs(Math.atan2(x, z));
+  const where = up > 0.8 ? 'from above' : up < -0.8 ? 'from below' : around < 0.8 ? 'from the front' : around > 2.35 ? 'from the back' : `from their ${x > 0 ? 'left' : 'right'} side`;
+  const lying = Math.abs(roll) > 0.8 ? `, lying on their ${roll > 0 ? 'left' : 'right'} side` : '';
+  return `Seen ${where}${lying}`;
+};
 
 /** Direction from the target as an angle around, an angle up and a distance. */
 const toAngles = (v: Vector3) => ({ around: Math.atan2(v.x, v.z), up: Math.atan2(v.y, Math.hypot(v.x, v.z)), reach: v.length() });
@@ -49,24 +67,26 @@ export class Viewer {
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly size = new Vector2();
   private state?: ViewState;
-  /** What is on screen now, which differs from `state` while the cut or skin slides. */
+  /** What is on screen now, which differs from `state` during a change. */
   private look?: Look;
-  private slide?: { from: Look; start: number };
-  private readonly dissolve: Dissolve;
-  /** The last change dissolved, so the camera should already be in place under the fading picture. */
-  private jumped = false;
-  private glide?: { from: Vector3; fromTarget: Vector3; to: Vector3; toTarget: Vector3; start: number; duration: number };
+  private styles: ReadonlyMap<PartId, Style> = new Map();
+  /** How clearly what is in the stomach shows. */
+  private full = 0;
+  /** How far the body lies over, in radians. */
+  private roll = 0;
+  private change?: { from: Look; styles: ReadonlyMap<PartId, Style>; full: number; start: number; duration: number };
+  private readonly overlay: Overlay;
+  private glide?: { from: Vector3; fromTarget: Vector3; fromRoll: number; to: Place; turn: number; start: number; duration: number };
   private shot: Shot = SHOTS.whole;
   private touched = false;
   private queued = false;
-  private lastFrame = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, surfaces: Surfaces, onPick: (id: PartId | undefined) => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, surfaces: Surfaces, onPick: (id: PartId | undefined) => void, private readonly onTurn: (seen: string) => void) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.model = new Model([this.slice.plane], surfaces);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.localClippingEnabled = true;
-    this.dissolve = new Dissolve(this.renderer);
+    this.overlay = new Overlay(this.renderer);
     this.labels = new Labels(labelLayer, onPick);
 
     const key = new DirectionalLight('#fff4e6', 2.1);
@@ -90,53 +110,93 @@ export class Viewer {
     this.resize();
   }
 
-  /** `animate` makes the change gradual: small ones slide, and big ones dissolve. */
-  show(next: ViewState, animate = false) {
+  /**
+   * Shows a state. `animate` gets there gradually. With a `shot`, the camera moves along in the same time,
+   * so that the turn, the glass and the cut are one movement.
+   */
+  show(next: ViewState, { animate = false, shot }: { animate?: boolean; shot?: Shot } = {}) {
     const now = performance.now();
-    const from = animate && !this.calm.matches ? this.look : undefined;
-    this.jumped = from !== undefined && dissolves(from, next);
-    if (this.jumped) {
-      this.paint(now);
-      this.dissolve.begin(now);
+    const moves = animate && !this.calm.matches;
+    const place = shot && this.place(shot);
+    let duration = STILL_MS;
+    if (place) {
+      const from = this.camera.position.clone().sub(this.controls.target);
+      const turn = Math.max(from.angleTo(place.offset), Math.abs(place.roll - this.roll));
+      duration = moveTime(turn);
+      this.shot = shot;
+      this.touched = false;
+      this.glide = moves ? { from, fromTarget: this.controls.target.clone(), fromRoll: this.roll, to: place, turn, start: now, duration } : undefined;
+      if (!moves) this.settle(place);
     }
-    this.slide = from && !this.jumped && (from.cut !== next.cut || from.skin !== next.skin) ? { from, start: now } : undefined;
+    this.change = moves && this.look ? { from: this.look, styles: this.styles, full: this.full, start: now, duration } : undefined;
     this.state = next;
-    this.applyLook(now);
-    if (this.jumped) this.model.fade(Infinity);
+    if (!this.change) this.look = lookOf(next);
     this.draw();
   }
 
-  /** Puts the current look on screen: the wanted one, or one on the way to it. */
-  private applyLook(now: number) {
-    const state = this.state!;
-    const t = this.slide ? Math.max(0, (now - this.slide.start) / SLIDE_MS) : 1;
-    const look: Look = this.slide && t < 1 ? between(this.slide.from, state, t) : { view: state.view, cut: state.cut, skin: state.skin };
-    if (t >= 1) this.slide = undefined;
-    this.look = look;
-    const axis = axisOf(look.view);
-    if (axis) this.slice.set(axis, look.cut, state.selected);
-    else this.slice.clear();
-    this.model.show({ view: look.view, at: look.cut, skin: look.skin, hidden: state.hidden, selected: state.selected });
-  }
-
-  /** Moves the camera. `atOnce` skips the glide, as do a dissolve and a reduced-motion setting. */
-  frame(shot: Shot, atOnce = false) {
-    this.shot = shot;
-    this.touched = false;
-    const half = (FOV * Math.PI) / 360;
-    const distance = shot.radius / Math.tan(half) / Math.min(1, this.camera.aspect);
-    const toTarget = new Vector3(...shot.target);
-    const to = new Vector3(...shot.from).normalize().multiplyScalar(distance);
-    if (atOnce || this.jumped || this.calm.matches) {
-      this.glide = undefined;
-      this.camera.position.copy(to).add(toTarget);
-      this.controls.target.copy(toTarget);
-      this.controls.update();
-    } else {
-      const fromTarget = this.controls.target.clone();
-      this.glide = { from: this.camera.position.clone().sub(fromTarget), fromTarget, to, toTarget, start: performance.now(), duration: SLIDE_MS };
+  /**
+   * Draws every kind of picture once, unseen, while the page still says it is loading. The graphics card
+   * stops to prepare each one the first time, which would swallow part of a move.
+   */
+  warmUp() {
+    this.controls.update();
+    const half = new Map(PART_IDS.map((id) => [id, { solid: 0.5, seen: 1, glow: 0 }]));
+    this.model.poseWhole(0.5, half, 1);
+    this.renderer.render(this.scene, this.camera);
+    this.overlay.keep();
+    for (const axis of ['side', 'front', 'top'] as const) {
+      const at = AXES[axis].start;
+      this.slice.set(axis, at, PART_IDS);
+      this.model.poseCut(axis, at, new Set(), PART_IDS);
+      this.renderer.render(this.scene, this.camera);
     }
-    this.draw();
+    this.overlay.draw(0.5);
+    this.slice.clear();
+    this.model.poseWhole(0.5, new Map(PART_IDS.map((id) => [id, { solid: 1, seen: 1, glow: 0 }])), 0);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Draws the look of this moment: the wanted one, or one on the way to it. */
+  private paint(now: number) {
+    const state = this.state!;
+    const change = this.change;
+    const t = change ? clamp((now - change.start) / change.duration, 0, 1) : 1;
+    if (t >= 1) this.change = undefined;
+    const look = this.look = change && t < 1 ? between(change.from, lookOf(state), t) : lookOf(state);
+    const eased = ease(t);
+    this.styles = new Map(PART_IDS.map((id) => {
+      const from = change?.styles.get(id), to = styleOf(id, state);
+      return [id, from ? { solid: lerp(from.solid, to.solid, eased), seen: lerp(from.seen, to.seen, eased), glow: lerp(from.glow, to.glow, eased) } : to];
+    }));
+    this.full = lerp(change?.full ?? Number(state.contents), Number(state.contents), eased);
+    this.model.contents.settle(this.roll);
+
+    if (look.glass > 0) {
+      this.slice.clear();
+      this.model.poseWhole(look.skin, this.styles, this.full);
+      this.renderer.render(this.scene, this.camera);
+    }
+    const axis = axisOf(look.view);
+    if (!axis || look.glass >= 1) return;
+    if (look.glass > 0) this.overlay.keep();
+    this.slice.set(axis, look.cut, state.selected);
+    this.model.poseCut(axis, look.cut, state.hidden, state.selected);
+    this.renderer.render(this.scene, this.camera);
+    if (look.glass > 0) this.overlay.draw(look.glass);
+  }
+
+  /** Where the camera goes for a shot on this screen. */
+  private place({ from, target, radius, roll = 0 }: Shot): Place {
+    const half = (FOV * Math.PI) / 360;
+    const distance = radius / Math.tan(half) / Math.min(1, this.camera.aspect);
+    return { offset: new Vector3(...from).normalize().multiplyScalar(distance), target: new Vector3(...target), roll: (roll * Math.PI) / 180 };
+  }
+
+  private settle({ offset, target, roll }: Place) {
+    this.camera.position.copy(offset).add(target);
+    this.controls.target.copy(target);
+    this.roll = roll;
+    this.controls.update();
   }
 
   private resize() {
@@ -146,7 +206,10 @@ export class Viewer {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.size.set(width, height);
-    if (!this.touched) this.frame(this.shot, true);
+    if (!this.touched) {
+      this.glide = undefined;
+      this.settle(this.place(this.shot));
+    }
     this.draw();
   }
 
@@ -160,33 +223,30 @@ export class Viewer {
   private render(now: number) {
     const state = this.state;
     if (!state) return;
-    if (this.slide) this.applyLook(now);
     if (this.glide) this.moveCamera(now);
     this.controls.update();
-    const fading = this.model.fade(this.calm.matches ? Infinity : clamp(now - this.lastFrame, 0, 50));
-    this.lastFrame = now;
+    // The controls always hold the camera upright, so it leans over after them.
+    this.camera.rotateZ(this.roll);
     this.paint(now);
     this.labels.update({
       camera: this.camera, width: this.size.x, height: this.size.y, view: state.view, cut: state.cut, hidden: state.hidden, selected: state.selected,
-      names: state.names, visible: !this.slide && !this.dissolve.active && (state.skin < 1 || !!axisOf(state.view)),
+      names: state.names, contents: state.contents, visible: !this.change && (state.skin < 1 || !!axisOf(state.view)),
     });
-    if (fading || this.glide || this.slide || this.dissolve.active) this.draw();
+    this.onTurn(describe(this.camera.position.clone().sub(this.controls.target), this.roll));
+    if (this.glide || this.change) this.draw();
   }
 
-  private paint(now: number) {
-    this.renderer.render(this.scene, this.camera);
-    this.dissolve.draw(now);
-  }
-
-  /** Swings around the target, the short way, instead of cutting through the body. */
+  /** Swings around the target, the short way, instead of cutting through the body. Long turns pull back a little on the way, to show where they go. */
   private moveCamera(now: number) {
-    const { from, fromTarget, to, toTarget, start, duration } = this.glide!;
+    const { from, fromTarget, fromRoll, to, turn: angle, start, duration } = this.glide!;
     const t = clamp((now - start) / duration, 0, 1);
-    const eased = smoothstep(0, 1, t);
-    const a = toAngles(from), b = toAngles(to);
+    const eased = ease(t);
+    const a = toAngles(from), b = toAngles(to.offset);
     const turn = Math.atan2(Math.sin(b.around - a.around), Math.cos(b.around - a.around));
-    this.controls.target.lerpVectors(fromTarget, toTarget, eased);
-    this.camera.position.copy(fromAngles(a.around + turn * eased, lerp(a.up, b.up, eased), lerp(a.reach, b.reach, eased))).add(this.controls.target);
+    const back = 1 + 0.2 * Math.min(1, angle / 1.5) * Math.sin(Math.PI * eased);
+    this.controls.target.lerpVectors(fromTarget, to.target, eased);
+    this.camera.position.copy(fromAngles(a.around + turn * eased, lerp(a.up, b.up, eased), lerp(a.reach, b.reach, eased) * back)).add(this.controls.target);
+    this.roll = lerp(fromRoll, to.roll, eased);
     if (t === 1) this.glide = undefined;
   }
 

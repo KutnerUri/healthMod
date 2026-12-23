@@ -1,9 +1,10 @@
 import {
-  BufferAttribute, BufferGeometry, Color, FrontSide, Group, Mesh, MeshStandardMaterial, ShaderMaterial, type Plane,
+  BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, ShaderMaterial, type Plane,
 } from 'three';
 import { PART_IDS, partOf, type PartId } from '../anatomy/parts';
 import { COLORS } from '../anatomy/tissue';
-import { AXES, axisOf, type View } from './cut';
+import { Contents } from './contents';
+import { AXES, type Axis, type View } from './cut';
 import type { Surface } from './surface-nets';
 import type { Surfaces } from './surfaces';
 
@@ -22,12 +23,12 @@ float glassAlpha(vec3 n, vec3 v, float solid) {
   return mix(0.05 + 0.5 * rim, 1.0, solid);
 }`;
 
-const partMaterial = (color: string, solid: { value: number }) => {
+const partMaterial = (color: string, solid: { value: number }, seen: { value: number }) => {
   const material = new MeshStandardMaterial({ color, roughness: 0.55 });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.solid = solid;
-    shader.fragmentShader = `uniform float solid;\n${GLASS_ALPHA}\n${shader.fragmentShader.replace(
-      '#include <opaque_fragment>', 'diffuseColor.a = glassAlpha(normal, vViewPosition, solid);\n#include <opaque_fragment>')}`;
+    Object.assign(shader.uniforms, { solid, seen });
+    shader.fragmentShader = `uniform float solid, seen;\n${GLASS_ALPHA}\n${shader.fragmentShader.replace(
+      '#include <opaque_fragment>', 'diffuseColor.a = glassAlpha(normal, vViewPosition, solid) * seen;\n#include <opaque_fragment>')}`;
   };
   return material;
 };
@@ -66,24 +67,35 @@ const skinMaterial = () =>
 /** Shown whole in front of a front cut, because they run at a slant and no flat cut can follow them. */
 const LONG: readonly PartId[] = ['ureters', 'aorta', 'cava'];
 const BONES: readonly PartId[] = ['spine', 'ribs', 'pelvis'];
-const FADE_MS = 160;
 
-interface PartMesh { mesh: Mesh<BufferGeometry, MeshStandardMaterial>; solid: { value: number }; wanted: number }
+/** How a part looks in the whole body, each from 0 to 1. */
+export interface Style {
+  /** 0 is glass. */
+  solid: number;
+  /** 0 is gone. */
+  seen: number;
+  /** Lit up because it is selected. */
+  glow: number;
+}
+interface PartMesh { mesh: Mesh<BufferGeometry, MeshStandardMaterial>; solid: { value: number }; seen: { value: number } }
 
-/** All surfaces of the body, and how they look in each kind of view. */
+/** All surfaces of the body, and how they look whole and cut. */
 export class Model {
   readonly group = new Group();
+  readonly contents: Contents;
   private readonly parts = new Map<PartId, PartMesh>();
   private readonly skin: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly skinDepth: Mesh;
 
   constructor(private readonly clip: Plane[], surfaces: Surfaces) {
     for (const id of PART_IDS) {
-      const solid = { value: 1 };
-      const mesh = new Mesh(toGeometry(surfaces.get(id)!), partMaterial(partOf(id).color, solid));
-      this.parts.set(id, { mesh, solid, wanted: 1 });
+      const solid = { value: 1 }, seen = { value: 1 };
+      const mesh = new Mesh(toGeometry(surfaces.get(id)!), partMaterial(partOf(id).color, solid, seen));
+      mesh.material.emissive.set(partOf(id).color);
+      this.parts.set(id, { mesh, solid, seen });
       this.group.add(mesh);
     }
+    this.contents = new Contents(toGeometry(surfaces.get('contents')!));
     const geometry = toGeometry(surfaces.get('skin')!);
     this.skin = new Mesh(geometry, skinMaterial());
     this.skin.material.clippingPlanes = clip;
@@ -91,59 +103,64 @@ export class Model {
     // Drawn just before the skin and invisibly, so only the nearest layer of glass shows.
     this.skinDepth = new Mesh(geometry, new MeshStandardMaterial({ colorWrite: false, transparent: true, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
     this.skinDepth.renderOrder = 10;
-    this.group.add(this.skin, this.skinDepth);
+    this.group.add(this.skin, this.skinDepth, this.contents.mesh);
   }
 
-  show({ view, at, skin, hidden, selected }: { view: View; at: number; skin: number; hidden: ReadonlySet<PartId>; selected: readonly PartId[] }) {
-    const axis = axisOf(view);
-    const cut = axis !== undefined;
+  /** The whole body. `full` is how clearly what is in the stomach shows. */
+  poseWhole(skin: number, styles: ReadonlyMap<PartId, Style>, full: number) {
     for (const [id, part] of this.parts) {
-      const { mesh } = part;
+      const style = styles.get(id)!;
+      part.mesh.visible = skin < 1 && style.seen > 0.01;
+      this.applyStyle(part, style);
+    }
+    this.contents.show(skin < 1 ? full : 0);
+    this.setSkin(skin);
+  }
+
+  /** What is left of the body behind a cut. The cut face itself is drawn by the slice. */
+  poseCut(axis: Axis, at: number, hidden: ReadonlySet<PartId>, selected: readonly PartId[]) {
+    for (const [id, part] of this.parts) {
       const chosen = selected.includes(id);
-      const long = view === 'front' && LONG.includes(id) && !hidden.has(id);
+      const long = axis === 'front' && LONG.includes(id) && !hidden.has(id);
       // Where a cut passes through a selected part, the rest of it shows as an outline.
       const { min, max } = partOf(id).shape.box;
-      const ghost = axis !== undefined && !long && chosen && min[AXES[axis].normal] < at && at < max[AXES[axis].normal];
-      mesh.visible = cut ? long || ghost : skin < 1 && !hidden.has(id);
-      const keepsBody = !selected.length || chosen || (BONES.includes(id) && !(view === 'whole' && id === 'ribs'));
-      part.wanted = ghost ? 0 : keepsBody || long ? 1 : 0;
-      mesh.material.clippingPlanes = ghost ? this.clip : null;
-      mesh.material.depthTest = !ghost;
-      mesh.renderOrder = ghost ? 20 : 0;
-      mesh.material.emissive.set(chosen ? partOf(id).color : '#000000');
-      mesh.material.emissiveIntensity = 0.22;
-      if (cut) part.solid.value = part.wanted;
-      this.applySolid(part);
+      const ghost = !long && chosen && min[AXES[axis].normal] < at && at < max[AXES[axis].normal];
+      part.mesh.visible = long || ghost;
+      this.applyStyle(part, { solid: ghost ? 0 : 1, seen: 1, glow: Number(chosen) }, ghost);
     }
-    const fade = cut ? 1 : skin;
+    this.contents.show(0);
+    this.setSkin(1);
+  }
+
+  private setSkin(fade: number) {
     this.skin.visible = this.skinDepth.visible = fade > 0.01;
     this.skin.material.uniforms.fade.value = fade;
   }
 
-  /** Moves see-through parts a little toward how they should be. Returns whether any are still changing. */
-  fade(ms: number) {
-    let moving = false;
-    for (const part of this.parts.values()) {
-      const gap = part.wanted - part.solid.value;
-      if (gap === 0) continue;
-      part.solid.value = Math.abs(gap) < 0.01 ? part.wanted : part.solid.value + gap * (1 - Math.exp(-ms / FADE_MS));
-      this.applySolid(part);
-      moving ||= part.solid.value !== part.wanted;
-    }
-    return moving;
-  }
-
-  private applySolid({ mesh, solid }: PartMesh) {
-    const clear = solid.value < 1;
+  private applyStyle({ mesh, solid, seen }: PartMesh, style: Style, ghost = false) {
     const { material } = mesh;
+    const clear = style.solid < 1 || style.seen < 1;
     if (material.transparent !== clear) material.needsUpdate = true;
     material.transparent = clear;
-    material.depthWrite = !clear;
-    material.side = FrontSide;
+    material.depthWrite = !clear || (style.solid > 0.6 && style.seen > 0.6);
+    material.depthTest = !ghost;
+    material.clippingPlanes = ghost ? this.clip : null;
+    material.emissiveIntensity = 0.22 * style.glow;
+    mesh.renderOrder = ghost ? 20 : 0;
+    solid.value = style.solid;
+    seen.value = style.seen;
   }
 
   /** Meshes a tap can land on, and whether each is solid. */
   targets() {
-    return [...this.parts].filter(([, { mesh }]) => mesh.visible).map(([id, { mesh, wanted }]) => ({ id, mesh, solid: wanted === 1 }));
+    return [...this.parts].filter(([, { mesh }]) => mesh.visible).map(([id, { mesh, solid }]) => ({ id, mesh, solid: solid.value > 0.5 }));
   }
+}
+
+/** How a part should look in the whole body, given what is selected. */
+export function styleOf(id: PartId, { hidden, selected, view, contents }: { hidden: ReadonlySet<PartId>; selected: readonly PartId[]; view: View; contents: boolean }): Style {
+  const chosen = selected.includes(id);
+  const keepsBody = !selected.length || chosen || (BONES.includes(id) && !(view !== 'behind' && id === 'ribs'));
+  // A stomach with something in it has to be see-through.
+  return { solid: contents && id === 'stomach' ? 0.22 : Number(keepsBody), seen: Number(!hidden.has(id)), glow: Number(chosen) };
 }

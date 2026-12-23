@@ -2,7 +2,7 @@ import { depthAt, heightsOf, levelAt, middleOf } from './anatomy/measure';
 import { PART_IDS, partOf, type PartId } from './anatomy/parts';
 import { AXES, axisOf, type View } from './scene/cut';
 import { buildSurfaces } from './scene/surfaces';
-import { SHOTS, Viewer, type ViewState } from './scene/viewer';
+import { SHOTS, Viewer, type Shot, type ViewState } from './scene/viewer';
 import { TOUR } from './tour';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,6 +11,9 @@ const CUT_WORDS = { side: ['their right', 'their left'], front: ['back', 'front'
 /** The back muscles start hidden, because they cover the kidneys from behind. */
 const HIDDEN_AT_FIRST: readonly PartId[] = ['muscles'];
 const SKIN_AT_FIRST = 0.35;
+
+/** How long the opening picture stays before the camera moves. */
+const OPENING_MS = 900;
 
 const cm = (mm: number) => `${Math.round(mm / 5) / 2} cm`;
 /** Where a part is, measured on the model. */
@@ -27,7 +30,7 @@ export async function start() {
   const slider = $<HTMLInputElement>('slider');
   const views = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')];
   let step: number | undefined = 0;
-  let state: ViewState = { view: 'behind', cut: 0, skin: SKIN_AT_FIRST, names: true, hidden: new Set(HIDDEN_AT_FIRST), selected: [] };
+  let state: ViewState = { view: 'behind', cut: 0, skin: SKIN_AT_FIRST, names: true, hidden: new Set(HIDDEN_AT_FIRST), selected: [], contents: false };
 
   const surfaces = await buildSurfaces().catch((error) => {
     $('loading').textContent = 'The model could not be built. Try to reload the page.';
@@ -35,7 +38,7 @@ export async function start() {
   });
   let viewer: Viewer;
   try {
-    viewer = new Viewer($<HTMLCanvasElement>('scene'), $('labels'), surfaces, pick);
+    viewer = new Viewer($<HTMLCanvasElement>('scene'), $('labels'), surfaces, pick, (seen) => { if ($('seen').textContent !== seen) $('seen').textContent = seen; });
   } catch (error) {
     $('loading').textContent = 'This page needs WebGL, which your browser could not start.';
     throw error;
@@ -44,9 +47,9 @@ export async function start() {
   const rows = PART_IDS.map(partRow);
   for (const [i, row] of rows.entries()) $(partOf(PART_IDS[i]).landmark ? 'landmarks' : 'organs').append(row.element);
 
-  function update(change: Partial<ViewState>, animate = false) {
+  function update(change: Partial<ViewState>, { animate = true, shot }: { animate?: boolean; shot?: Shot } = {}) {
     state = { ...state, ...change };
-    viewer.show(state, animate);
+    viewer.show(state, { animate, shot });
     render();
   }
 
@@ -56,7 +59,7 @@ export async function start() {
     step = undefined;
     const hidden = new Set(state.hidden);
     if (id && !again) hidden.delete(id);
-    update({ selected: id && !again ? [id] : [], hidden });
+    update({ selected: id && !again ? [id] : [], hidden, contents: false });
   }
 
   function openView(view: View) {
@@ -64,16 +67,14 @@ export async function start() {
     // Undo what the tour hid, but keep what the visitor hid.
     const hidden = step === undefined ? state.hidden : new Set(HIDDEN_AT_FIRST);
     step = undefined;
-    update({ view, cut: axis ? AXES[axis].start : 0, skin: SKIN_AT_FIRST, hidden }, true);
-    viewer.frame(SHOTS[view]);
+    update({ view, cut: axis ? AXES[axis].start : 0, skin: SKIN_AT_FIRST, hidden, contents: false }, { shot: SHOTS[view] });
   }
 
-  function goTo(index: number, atOnce = false) {
+  function goTo(index: number) {
     step = index;
-    const { view, cut, skin = SKIN_AT_FIRST, selected = [], without = [], shot } = TOUR[index];
+    const { view, cut, skin = SKIN_AT_FIRST, selected = [], without = [], contents = false, shot = SHOTS[view] } = TOUR[index];
     const axis = axisOf(view);
-    update({ view, cut: cut ?? (axis ? AXES[axis].start : 0), skin, selected, hidden: new Set([...HIDDEN_AT_FIRST, ...without]) }, !atOnce);
-    viewer.frame(shot ?? SHOTS[view], atOnce);
+    update({ view, cut: cut ?? (axis ? AXES[axis].start : 0), skin, selected, contents, hidden: new Set([...HIDDEN_AT_FIRST, ...without]) }, { shot });
   }
 
   function render() {
@@ -141,7 +142,7 @@ export async function start() {
   $('names').addEventListener('click', () => update({ names: !state.names }));
   slider.addEventListener('input', () => {
     const value = Number(slider.value);
-    update(axisOf(state.view) ? { cut: value } : { skin: value });
+    update(axisOf(state.view) ? { cut: value } : { skin: value }, { animate: false });
   });
   $('back').addEventListener('click', () => goTo(step! - 1));
   $('next').addEventListener('click', () => {
@@ -153,6 +154,10 @@ export async function start() {
     }
   });
 
-  goTo(0, true);
+  viewer.warmUp();
+  // Everyone recognizes a body from the front. So start there, and walk around it to the kidneys.
+  update({ view: 'whole', skin: 1 }, { animate: false, shot: SHOTS.whole });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) goTo(0);
+  else setTimeout(() => { if (step === 0) goTo(0); }, OPENING_MS);
   $('loading').hidden = true;
 }

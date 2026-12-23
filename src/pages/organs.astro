@@ -11,6 +11,9 @@ const sources = [
   ['https://www.anatomyatlases.org/HumanAnatomy/Topography/Kidneys.shtml', 'Vertebral levels and how much they vary, Anatomy Atlases'],
   ['https://journals.viamedica.pl/folia_morphologica/article/view/FM.2014.0038/34232', 'Spleen size on CT in 212 adults, 2014'],
   ['https://pmc.ncbi.nlm.nih.gov/articles/PMC10406120', 'How much the last rib varies, 2023'],
+  ['https://dare.uva.nl/id/bfcda372-bcb9-477f-94b8-eeda98f32fb4', 'Sleep position and reflux at night, University of Amsterdam'],
+  ['https://pmc.ncbi.nlm.nih.gov/articles/PMC10643078/', 'Left side against right side and back, review of studies'],
+  ['https://pmc.ncbi.nlm.nih.gov/articles/PMC5028591', 'How the liver wraps around the vena cava, 95 livers'],
   ['https://humananatomy.host.dartmouth.edu/BHA/public_html/part_5/chapter_29.html', 'Basic Human Anatomy, the kidneys'],
 ];
 ---
@@ -20,6 +23,7 @@ const sources = [
     <div class="stage">
       <canvas id="scene" tabindex="0" role="img" aria-label="3D model of the organs in the torso. Arrow keys turn it, plus and minus zoom."></canvas>
       <div id="labels"></div>
+      <p id="seen" aria-live="off"></p>
       <p id="loading">Building the model…</p>
     </div>
 
@@ -86,6 +90,7 @@ const sources = [
   #scene:active { cursor: grabbing; }
   #scene:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
   #labels { position: absolute; inset: 0; pointer-events: none; }
+  #seen { position: absolute; top: 12px; left: 16px; margin: 0; font-size: 13px; color: var(--muted); pointer-events: none; }
   #loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); }
   .tag {
     position: absolute; top: 0; left: 0; pointer-events: auto; cursor: pointer; white-space: nowrap;

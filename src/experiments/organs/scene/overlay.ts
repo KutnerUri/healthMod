@@ -2,11 +2,9 @@ import {
   ConstantAlphaFactor, CustomBlending, FramebufferTexture, Mesh, OneMinusConstantAlphaFactor, OrthographicCamera, PlaneGeometry, ShaderMaterial, Vector2,
   type WebGLRenderer,
 } from 'three';
-import { smoothstep } from '../anatomy/shape';
-import { DISSOLVE_MS } from './transition';
 
-/** A copy of the last picture that is drawn over the new one and fades away. It never leaves the graphics card. */
-export class Dissolve {
+/** Mixes two pictures of the scene, so that a whole body can turn see-through as one thing. */
+export class Overlay {
   private picture?: FramebufferTexture;
   private readonly size = new Vector2();
   private readonly camera = new OrthographicCamera();
@@ -22,16 +20,13 @@ export class Dissolve {
     blendSrc: ConstantAlphaFactor,
     blendDst: OneMinusConstantAlphaFactor,
   }));
-  private start?: number;
 
   constructor(private readonly renderer: WebGLRenderer) {
     this.sheet.frustumCulled = false;
   }
 
-  get active() { return this.start !== undefined; }
-
-  /** Call right after drawing. Keeps what is on screen, which may itself be halfway through a dissolve. */
-  begin(now: number) {
+  /** Keeps a copy of what was just drawn. It never leaves the graphics card. */
+  keep() {
     this.renderer.getDrawingBufferSize(this.size);
     const { x: width, y: height } = this.size;
     if (this.picture?.image.width !== width || this.picture.image.height !== height) {
@@ -40,18 +35,11 @@ export class Dissolve {
       this.sheet.material.uniforms.picture.value = this.picture;
     }
     this.renderer.copyFramebufferToTexture(this.picture);
-    this.start = now;
   }
 
-  /** Call right after drawing the new picture. */
-  draw(now: number) {
-    if (this.start === undefined) return;
-    const t = Math.max(0, (now - this.start) / DISSOLVE_MS);
-    if (t >= 1) {
-      this.start = undefined;
-      return;
-    }
-    this.sheet.material.blendAlpha = 1 - smoothstep(0, 1, t);
+  /** Draws the copy over the current picture. */
+  draw(opacity: number) {
+    this.sheet.material.blendAlpha = opacity;
     this.renderer.autoClear = false;
     this.renderer.render(this.sheet, this.camera);
     this.renderer.autoClear = true;

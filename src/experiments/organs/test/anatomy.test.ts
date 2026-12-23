@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { depthAt, heightsOf, levelAt, middleOf } from '../anatomy/measure';
 import { PART_IDS, distanceTo, partAt, partOf, type PartId } from '../anatomy/parts';
 import { curve, gapTo } from '../anatomy/shape';
-import { AORTA_FORK, LEFT_KIDNEY, LEFT_URETER, RIGHT_KIDNEY, VERTEBRAE, body } from '../anatomy/torso';
+import { AORTA_FORK, FOOD_PIPE, LEFT_KIDNEY, LEFT_URETER, RIGHT_KIDNEY, VERTEBRAE, body } from '../anatomy/torso';
+
+test('the food pipe is open all the way down to the stomach', () => {
+  // Other parts may squeeze it, but not cut it off.
+  for (const [x, y, z] of curve(FOOD_PIPE, 8)) if (body.at(x, y, z) < -8) expect({ y, open: distanceTo('stomach', x, y, z) < -1.5 }).toEqual({ y, open: true });
+});
 
 // The numbers come from the tables in ideas/organs-3d.md.
 
