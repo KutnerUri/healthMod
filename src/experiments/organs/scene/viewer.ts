@@ -1,0 +1,230 @@
+import { AmbientLight, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { partAt, type PartId } from '../anatomy/parts';
+import { clamp, lerp, smoothstep, type Vec3 } from '../anatomy/shape';
+import { axisOf, type View } from './cut';
+import { Dissolve } from './dissolve';
+import { Labels } from './labels';
+import { Model } from './model';
+import { Slice } from './slice';
+import { SLIDE_MS, between, dissolves, type Look } from './transition';
+
+export interface ViewState {
+  view: View;
+  /** Position of the cut in mm, for the cut views. */
+  cut: number;
+  /** For the whole views: 1 is solid skin, 0 is no skin. */
+  skin: number;
+  names: boolean;
+  hidden: ReadonlySet<PartId>;
+  selected: readonly PartId[];
+}
+/** Where the camera sits: a direction from the target, and how many mm around the target to fit. */
+export interface Shot { from: Vec3; target: Vec3; radius: number }
+
+export const SHOTS: Record<View, Shot> = {
+  whole: { from: [0.18, 0.08, 1], target: [0, 62, 10], radius: 345 },
+  behind: { from: [0.2, 0.12, -1], target: [0, 62, 0], radius: 345 },
+  side: { from: [-1, 0.04, 0.08], target: [0, 50, 15], radius: 270 },
+  front: { from: [0.06, 0.05, 1], target: [0, 50, 0], radius: 280 },
+  top: { from: [0, 1, 0.1], target: [0, 0, 14], radius: 180 },
+};
+const FOV = 26;
+const NEAREST = 250, FARTHEST = 3200;
+
+/** Direction from the target as an angle around, an angle up and a distance. */
+const toAngles = (v: Vector3) => ({ around: Math.atan2(v.x, v.z), up: Math.atan2(v.y, Math.hypot(v.x, v.z)), reach: v.length() });
+const fromAngles = (around: number, up: number, reach: number) =>
+  new Vector3(Math.sin(around) * Math.cos(up), Math.sin(up), Math.cos(around) * Math.cos(up)).multiplyScalar(reach);
+
+export class Viewer {
+  private readonly renderer: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(FOV, 1, 40, 6000);
+  private readonly controls: OrbitControls;
+  private readonly slice = new Slice();
+  private readonly model = new Model([this.slice.plane]);
+  private readonly labels: Labels;
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly size = new Vector2();
+  private state?: ViewState;
+  /** What is on screen now, which differs from `state` while the cut or skin slides. */
+  private look?: Look;
+  private slide?: { from: Look; start: number };
+  private readonly dissolve: Dissolve;
+  /** The last change dissolved, so the camera should already be in place under the fading picture. */
+  private jumped = false;
+  private glide?: { from: Vector3; fromTarget: Vector3; to: Vector3; toTarget: Vector3; start: number; duration: number };
+  private shot: Shot = SHOTS.whole;
+  private touched = false;
+  private queued = false;
+  private lastFrame = 0;
+
+  constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, onPick: (id: PartId | undefined) => void) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.localClippingEnabled = true;
+    this.dissolve = new Dissolve(this.renderer);
+    this.labels = new Labels(labelLayer, onPick);
+
+    const key = new DirectionalLight('#fff4e6', 2.1);
+    key.position.set(-0.5, 0.8, 0.6);
+    const fill = new DirectionalLight('#cfe0ff', 0.7);
+    fill.position.set(0.9, -0.3, 0.5);
+    this.camera.add(key, fill);
+    this.scene.add(this.camera, new AmbientLight('#ffffff', 0.5), new HemisphereLight('#ffffff', '#b59a90', 0.9));
+    this.scene.add(this.model.group, this.slice.mesh);
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = !this.calm.matches;
+    this.controls.minDistance = NEAREST;
+    this.controls.maxDistance = FARTHEST;
+    this.controls.addEventListener('change', () => this.draw());
+    this.controls.addEventListener('start', () => { this.glide = undefined; this.touched = true; });
+
+    this.listenForTaps(onPick);
+    this.listenForKeys();
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.resize();
+  }
+
+  /** `animate` makes the change gradual: small ones slide, and big ones dissolve. */
+  show(next: ViewState, animate = false) {
+    const now = performance.now();
+    const from = animate && !this.calm.matches ? this.look : undefined;
+    this.jumped = from !== undefined && dissolves(from, next);
+    if (this.jumped) {
+      this.paint(now);
+      this.dissolve.begin(now);
+    }
+    this.slide = from && !this.jumped && (from.cut !== next.cut || from.skin !== next.skin) ? { from, start: now } : undefined;
+    this.state = next;
+    this.applyLook(now);
+    if (this.jumped) this.model.fade(Infinity);
+    this.draw();
+  }
+
+  /** Puts the current look on screen: the wanted one, or one on the way to it. */
+  private applyLook(now: number) {
+    const state = this.state!;
+    const t = this.slide ? Math.max(0, (now - this.slide.start) / SLIDE_MS) : 1;
+    const look: Look = this.slide && t < 1 ? between(this.slide.from, state, t) : { view: state.view, cut: state.cut, skin: state.skin };
+    if (t >= 1) this.slide = undefined;
+    this.look = look;
+    const axis = axisOf(look.view);
+    if (axis) this.slice.set(axis, look.cut, state.selected);
+    else this.slice.clear();
+    this.model.show({ view: look.view, skin: look.skin, hidden: state.hidden, selected: state.selected });
+  }
+
+  /** Moves the camera. `atOnce` skips the glide, as do a dissolve and a reduced-motion setting. */
+  frame(shot: Shot, atOnce = false) {
+    this.shot = shot;
+    this.touched = false;
+    const half = (FOV * Math.PI) / 360;
+    const distance = shot.radius / Math.tan(half) / Math.min(1, this.camera.aspect);
+    const toTarget = new Vector3(...shot.target);
+    const to = new Vector3(...shot.from).normalize().multiplyScalar(distance);
+    if (atOnce || this.jumped || this.calm.matches) {
+      this.glide = undefined;
+      this.camera.position.copy(to).add(toTarget);
+      this.controls.target.copy(toTarget);
+      this.controls.update();
+    } else {
+      const fromTarget = this.controls.target.clone();
+      this.glide = { from: this.camera.position.clone().sub(fromTarget), fromTarget, to, toTarget, start: performance.now(), duration: SLIDE_MS };
+    }
+    this.draw();
+  }
+
+  private resize() {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    if (!width || !height) return;
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.size.set(width, height);
+    if (!this.touched) this.frame(this.shot, true);
+    this.draw();
+  }
+
+  /** Asks for one frame. Nothing is drawn while nothing moves. */
+  private draw() {
+    if (this.queued) return;
+    this.queued = true;
+    requestAnimationFrame((now) => { this.queued = false; this.render(now); });
+  }
+
+  private render(now: number) {
+    const state = this.state;
+    if (!state) return;
+    if (this.slide) this.applyLook(now);
+    if (this.glide) this.moveCamera(now);
+    this.controls.update();
+    const fading = this.model.fade(this.calm.matches ? Infinity : clamp(now - this.lastFrame, 0, 50));
+    this.lastFrame = now;
+    this.paint(now);
+    this.labels.update({
+      camera: this.camera, width: this.size.x, height: this.size.y, view: state.view, cut: state.cut, hidden: state.hidden, selected: state.selected,
+      names: state.names, visible: !this.slide && !this.dissolve.active && (state.skin < 1 || !!axisOf(state.view)),
+    });
+    if (fading || this.glide || this.slide || this.dissolve.active) this.draw();
+  }
+
+  private paint(now: number) {
+    this.renderer.render(this.scene, this.camera);
+    this.dissolve.draw(now);
+  }
+
+  /** Swings around the target, the short way, instead of cutting through the body. */
+  private moveCamera(now: number) {
+    const { from, fromTarget, to, toTarget, start, duration } = this.glide!;
+    const t = clamp((now - start) / duration, 0, 1);
+    const eased = smoothstep(0, 1, t);
+    const a = toAngles(from), b = toAngles(to);
+    const turn = Math.atan2(Math.sin(b.around - a.around), Math.cos(b.around - a.around));
+    this.controls.target.lerpVectors(fromTarget, toTarget, eased);
+    this.camera.position.copy(fromAngles(a.around + turn * eased, lerp(a.up, b.up, eased), lerp(a.reach, b.reach, eased))).add(this.controls.target);
+    if (t === 1) this.glide = undefined;
+  }
+
+  private listenForTaps(onPick: (id: PartId | undefined) => void) {
+    let down: { x: number; y: number } | undefined;
+    this.canvas.addEventListener('pointerdown', (e) => { down = e.isPrimary ? { x: e.clientX, y: e.clientY } : undefined; });
+    this.canvas.addEventListener('pointerup', (e) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+      down = undefined;
+      onPick(this.pick(e.offsetX, e.offsetY));
+    });
+  }
+
+  private pick(x: number, y: number): PartId | undefined {
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2((x / this.size.x) * 2 - 1, 1 - (y / this.size.y) * 2), this.camera);
+    const isCut = !!(this.state && axisOf(this.state.view));
+    const hits = this.model.targets().flatMap(({ id, mesh, solid }) => {
+      const hit = ray.intersectObject(mesh, false)[0];
+      return hit ? [{ id, solid, distance: hit.distance }] : [];
+    }).sort((a, b) => Number(b.solid) - Number(a.solid) || a.distance - b.distance);
+    if (!isCut) return hits[0]?.id;
+    const face = ray.intersectObject(this.slice.mesh, false)[0];
+    const inFront = hits.find((hit) => hit.solid && (!face || hit.distance < face.distance));
+    return inFront?.id ?? (face && partAt(face.point.x, face.point.y, face.point.z));
+  }
+
+  private listenForKeys() {
+    const turns: Record<string, readonly [around: number, up: number, reach: number]> = {
+      ArrowLeft: [-0.12, 0, 1], ArrowRight: [0.12, 0, 1], ArrowUp: [0, 0.1, 1], ArrowDown: [0, -0.1, 1], '+': [0, 0, 0.88], '=': [0, 0, 0.88], '-': [0, 0, 1.14],
+    };
+    this.canvas.addEventListener('keydown', (e) => {
+      const turn = turns[e.key];
+      if (!turn || e.metaKey || e.ctrlKey) return;
+      e.preventDefault();
+      this.glide = undefined;
+      this.touched = true;
+      const { around, up, reach } = toAngles(this.camera.position.clone().sub(this.controls.target));
+      this.camera.position.copy(fromAngles(around + turn[0], clamp(up + turn[1], -1.5, 1.5), clamp(reach * turn[2], NEAREST, FARTHEST))).add(this.controls.target);
+      this.draw();
+    });
+  }
+}

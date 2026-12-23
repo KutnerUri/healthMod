@@ -1,0 +1,158 @@
+---
+import Base from '../layouts/Base.astro';
+
+const views = [['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut'], ['whole', 'From the front'], ['behind', 'From the back']];
+const sources = [
+  ['https://pmc.ncbi.nlm.nih.gov/articles/PMC9732691', 'Kidney depth and body thickness on CT, 2022'],
+  ['https://pmc.ncbi.nlm.nih.gov/articles/PMC5293443', 'Kidney depth in 167 kidney donors, 2017'],
+  ['https://pmc.ncbi.nlm.nih.gov/articles/PMC2813848', 'Kidney size and tilt in 1,040 adults, 2009'],
+  ['https://doi.org/10.1002/ca.22119', 'Where the belly organs sit on CT, 2012'],
+  ['https://doi.org/10.1002/ca.22091', 'Where the chest organs sit on CT, 2012'],
+  ['https://www.anatomyatlases.org/HumanAnatomy/Topography/Kidneys.shtml', 'Vertebral levels and how much they vary, Anatomy Atlases'],
+  ['https://journals.viamedica.pl/folia_morphologica/article/view/FM.2014.0038/34232', 'Spleen size on CT in 212 adults, 2014'],
+  ['https://pmc.ncbi.nlm.nih.gov/articles/PMC10406120', 'How much the last rib varies, 2023'],
+  ['https://humananatomy.host.dartmouth.edu/BHA/public_html/part_5/chapter_29.html', 'Basic Human Anatomy, the kidneys'],
+];
+---
+
+<Base title="Where the organs sit" description="Turn, cut and look through a 3D model of the torso. See how deep the kidneys are, and what is in front of them.">
+  <main>
+    <div class="stage">
+      <canvas id="scene" tabindex="0" role="img" aria-label="3D model of the organs in the torso. Arrow keys turn it, plus and minus zoom."></canvas>
+      <div id="labels"></div>
+      <p id="loading">Building the model…</p>
+    </div>
+
+    <div class="panel">
+      <header>
+        <a class="home" href="/">← All experiments</a>
+        <h1>Where the organs sit</h1>
+      </header>
+
+      <section class="card" aria-live="polite">
+        <span id="step" class="step"></span>
+        <h2 id="card-title"></h2>
+        <p id="card-text"></p>
+        <p id="card-facts" class="facts"></p>
+        <div class="steps">
+          <button id="back" type="button">Back</button>
+          <button id="next" type="button" class="primary">Next</button>
+        </div>
+      </section>
+
+      <div class="views" role="group" aria-label="View">
+        {views.map(([id, name]) => <button type="button" data-view={id}>{name}</button>)}
+      </div>
+
+      <label class="slider">
+        <span id="slider-name"></span>
+        <input id="slider" type="range" />
+        <span class="ends"><span id="slider-low"></span><span id="slider-high"></span></span>
+      </label>
+
+      <button id="names" type="button">Labels</button>
+
+      <div id="parts">
+        <h2 class="parts-title">Organs</h2>
+        <ul id="organs"></ul>
+        <h2 class="parts-title">Landmarks</h2>
+        <ul id="landmarks"></ul>
+      </div>
+      <details class="sources">
+        <summary>Main sources</summary>
+        <ul>
+          {sources.map(([url, name]) => <li><a href={url}>{name}</a></li>)}
+        </ul>
+      </details>
+      <p class="disclaimer">
+        A simplified model of one average adult lying down, for intuition, not medical advice. Positions follow CT studies where possible.
+        In real people organs vary by a few centimeters, and move with breathing and posture.
+      </p>
+    </div>
+  </main>
+
+  <script>
+    import { start } from '../experiments/organs/app';
+    // Let the page paint before the model is built.
+    requestAnimationFrame(() => setTimeout(start));
+  </script>
+</Base>
+
+<style is:global>
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100svh; }
+  [hidden] { display: none !important; }
+  .stage { position: relative; overflow: hidden; }
+  #scene { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #scene:active { cursor: grabbing; }
+  #scene:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  #loading { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; color: var(--muted); }
+  .tag {
+    position: absolute; top: 0; left: 0; pointer-events: auto; cursor: pointer; white-space: nowrap;
+    font: 600 11px/1 inherit; font-family: inherit; color: #1d1b19; background: rgba(255, 255, 255, 0.9);
+    border: 0; border-radius: 99px; padding: 5px 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+  @media (prefers-reduced-motion: no-preference) { .tag { animation: appear 0.3s; } }
+  @keyframes appear { from { opacity: 0; } }
+  .tag::before, .name::before {
+    content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); margin-right: 5px;
+  }
+  .tag.landmark { background: rgba(255, 255, 255, 0.65); font-weight: 500; pointer-events: none; }
+  .tag.on, .tag.ruler { background: #1d1b19; color: #fff; }
+  .tag.ruler { font-size: 13px; pointer-events: none; }
+  .tag.ruler::before, .tag.landmark::before { display: none; }
+  #labels svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #labels line { stroke: #1d1b19; stroke-width: 2.5; stroke-dasharray: 5 4; }
+
+  .panel { overflow-y: auto; padding: 16px 18px 28px; border-left: 1px solid var(--line); }
+  .home { font-size: 12px; color: var(--muted); text-decoration: none; }
+  .home:hover { color: var(--ink); }
+  h1 { font-size: 20px; margin: 4px 0 12px; letter-spacing: -0.01em; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .step { font-size: 12px; color: var(--muted); }
+  .card h2 { font-size: 17px; line-height: 1.25; margin: 2px 0 6px; }
+  .card p { margin: 0; }
+  #card-text { min-height: 7em; }
+  .card .facts { font-size: 13px; color: var(--muted); }
+  .card .facts:not(:empty) { margin-top: 6px; }
+  .steps { display: flex; gap: 8px; margin-top: 10px; }
+
+  .panel button {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--card); cursor: pointer;
+    border: 1px solid var(--line); border-radius: 10px; min-height: 40px; padding: 6px 10px;
+  }
+  .panel button:hover { border-color: var(--muted); }
+  .panel button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .panel .primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; flex: 1; }
+  .views { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 14px; }
+  .views button { grid-column: span 2; }
+  .views button:nth-child(n + 4) { grid-column: span 3; }
+  .slider { display: block; margin: 14px 2px; font-size: 13px; }
+  .slider input { display: block; width: 100%; height: 28px; margin: 0; accent-color: var(--ink); }
+  .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+
+  .parts-title { font-size: 14px; margin: 20px 0 4px; }
+  #parts ul { list-style: none; margin: 0; padding: 0; }
+  #parts li { display: flex; border-top: 1px solid var(--line); }
+  #parts li:first-child { border-top: 0; }
+  #parts .name { flex: 1; text-align: left; background: none; border: 0; border-radius: 6px; padding-left: 6px; }
+  #parts .name[aria-pressed='true'] { background: var(--ink); }
+  #parts .off .name { opacity: 0.45; }
+  #parts .eye { display: none; background: none; border: 0; color: var(--muted); min-width: 52px; }
+  #parts.can-hide .eye { display: block; }
+  .sources { font-size: 13px; margin-top: 18px; }
+  .sources summary { cursor: pointer; padding: 6px 0; }
+  .sources ul { margin: 0; padding-left: 18px; }
+  .sources li { margin: 6px 0; }
+  .sources a { color: inherit; }
+  .disclaimer { font-size: 12px; color: var(--muted); margin: 18px 0 0; }
+
+  @media (max-width: 760px) {
+    main { display: block; height: auto; }
+    .stage { position: sticky; top: 0; z-index: 1; height: 50svh; background: var(--bg); border-bottom: 1px solid var(--line); }
+    .panel { border-left: 0; padding: 12px 14px 28px; }
+    header { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: baseline; }
+    h1 { font-size: 16px; margin: 0 0 8px; }
+    #card-text { min-height: 6em; }
+  }
+</style>
