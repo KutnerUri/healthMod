@@ -1,5 +1,6 @@
 import { COLORS, FAT_DEPTH, SKIN_DEPTH } from '../anatomy/tissue';
 import { EDGE, GAP, NEAR, PART_IDS, partOf } from '../anatomy/parts';
+import { FIXED, UNBREATHE_GLSL } from '../anatomy/motion';
 import { SHAPE_GLSL, ShaderCode, num, vec } from '../anatomy/shape';
 import { CAVITY, DOME, body } from '../anatomy/torso';
 
@@ -17,11 +18,12 @@ void main() {
  * here to keep in step. `samples` points within each pixel (up to 4) are averaged, for smooth edges.
  */
 export function cutFragment(shader: ShaderCode, samples: number) {
-  const skin = body.glsl(shader, 'p'), cavity = CAVITY.glsl(shader, 'p'), dome = DOME.glsl(shader, 'p');
+  const skin = body.glsl(shader, 'outer'), cavity = CAVITY.glsl(shader, 'outer'), dome = DOME.glsl(shader, 'inner');
   const parts = PART_IDS.map((id, i) => {
     const { shape, inside, color } = partOf(id);
     const own = shape.glsl(shader, 'p');
     return `
+  p = ${FIXED.has(id) ? 'outer' : 'inner'};
   gap = gapTo(p, ${vec(shape.box.min)}, ${vec(shape.box.max)});
   own = gap > ${num(NEAR)} ? gap : ${own};
   d = smax(own, ${num(GAP)} - others, ${num(EDGE)});
@@ -36,6 +38,7 @@ varying vec3 vPoint;
 uniform int selected;
 ${SHAPE_GLSL}
 ${shader.functions.join('\n')}
+${UNBREATHE_GLSL}
 
 /** Parts get a thin dark edge. When some are selected, the rest step back. */
 vec3 paint(vec3 color, float d, int part) {
@@ -43,14 +46,16 @@ vec3 paint(vec3 color, float d, int part) {
   if (selected == 0) return color;
   return (selected >> part & 1) == 1 ? mix(color, color * 1.12 + 0.05, 0.8) : mix(color, vec3(dot(color, vec3(0.33))), 0.35) * 0.82 + 0.13;
 }
-vec3 colorAt(vec3 p, out bool outside) {
+vec3 colorAt(vec3 at, out bool outside) {
+  // Breathing moves the organs, so look up where this point is when the body rests.
+  vec3 outer = atRest(at, false), inner = atRest(at, true), p;
   float depth = -(${skin});
   outside = depth < 0.0;
   if (depth < ${num(SKIN_DEPTH)}) return ${rgb(COLORS.SKIN)};
   float others = FAR, gap, own, d;${parts}
   vec3 rest = depth < ${num(FAT_DEPTH)} ? ${rgb(COLORS.FAT)}
     : ${cavity} > 0.0 ? ${rgb(COLORS.WALL)}
-    : ${dome} < 0.0 || p.y < 60.0 ? ${rgb(COLORS.INNER_FAT)} : ${rgb(COLORS.CHEST)};
+    : ${dome} < 0.0 || inner.y < 60.0 ? ${rgb(COLORS.INNER_FAT)} : ${rgb(COLORS.CHEST)};
   return paint(rest, -9.0, 31);
 }
 

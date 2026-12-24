@@ -34,11 +34,11 @@ export const PARTS = {
   },
   leftKidney: {
     name: 'Left kidney', color: '#c2413b', shape: t.leftKidney.shape, inside: { shape: t.leftKidney.core, color: '#f0cf8f' }, cell: 1.8,
-    text: 'Beside the spine, on the muscles of the back. It usually sits a little higher than the right one. The stomach, spleen, pancreas and colon are in front of it.',
+    text: 'Cleans the blood and makes urine. It sits at the back beside the spine, usually a little higher than the right one.',
   },
   rightKidney: {
     name: 'Right kidney', color: '#d9634c', shape: t.rightKidney.shape, inside: { shape: t.rightKidney.core, color: '#f0cf8f' }, cell: 1.8,
-    text: 'The mirror of the left one, usually a little lower because the liver sits above and in front of it.',
+    text: 'Does the same as the left one. It usually sits a little lower, because the liver is above and in front of it.',
   },
   ureters: {
     name: 'Ureters', color: '#f2b632', shape: t.ureters, spread: true, cell: 1.3,
@@ -54,7 +54,7 @@ export const PARTS = {
   },
   heart: {
     name: 'Heart', color: '#b5304a', shape: t.heart, inside: { shape: grow(t.heart, -13), color: '#7f1f33' }, cell: 2.4,
-    text: 'Behind the breastbone and resting on the diaphragm. Its tip points left and forward.',
+    text: 'Pumps blood to the lungs and to the rest of the body. It sits behind the breastbone, and its tip points left and forward.',
   },
   gallbladder: {
     name: 'Gallbladder', color: '#5e9c4a', shape: t.gallbladder, inside: { shape: grow(t.gallbladder, -2.5), color: '#a9c265' }, cell: 1.6,
@@ -66,7 +66,7 @@ export const PARTS = {
   },
   stomach: {
     name: 'Stomach and food pipe', color: '#e58f8a', shape: t.stomach, inside: { shape: grow(t.stomach, -4), color: '#a85a5c' }, cell: 2.4,
-    text: 'High on the left, mostly behind the lower ribs, so higher than where most people point. Its shape changes with every meal.',
+    text: 'Mixes food with acid until it is a thick soup. It sits higher than most people think, mostly behind the lower left ribs.',
   },
   windpipe: {
     name: 'Windpipe', color: '#8fb8c9', shape: t.windpipe, inside: { shape: grow(t.windpipe, -2), color: '#2d3f49' }, landmark: true, cell: 1.8,
@@ -82,23 +82,23 @@ export const PARTS = {
   },
   colon: {
     name: 'Large intestine', color: '#c98a5e', shape: t.colon, inside: { shape: grow(t.colon, -3), color: '#7d4f35' }, spread: true, cell: 2.4,
-    text: 'Frames the belly: up on the right, across, down on the left. Its two upper bends are close in front of the kidneys.',
+    text: 'Takes up water from what is left of your food. It goes up on the right, across, and down on the left.',
   },
   smallIntestine: {
     name: 'Small intestine', color: '#efb29b', shape: t.smallIntestine, inside: { shape: grow(t.smallIntestine, -2.5), color: '#c57f6c' }, spread: true, cell: 2.2,
-    text: 'Fills the middle and front of the belly. The real one is several meters long and far more tangled than drawn here.',
+    text: 'Takes up most of what you eat. The real one is several meters long and far more tangled than drawn here.',
   },
   bladder: {
     name: 'Bladder', color: '#e9cf5b', shape: t.bladder, inside: { shape: grow(t.bladder, -4), color: '#f7eba6' }, cell: 2,
-    text: 'Low, right behind the pubic bone, about half full here. It rises toward the belly button as it fills.',
+    text: 'Stores urine, right behind the pubic bone. It is about half full here, and rises toward the belly button as it fills.',
   },
   liver: {
     name: 'Liver', color: '#8f3f2e', shape: t.liver, cell: 2.2,
-    text: 'The largest organ inside you, about 1.5 kg. It fills the upper right, almost all of it behind the ribs.',
+    text: 'Stores sugar, makes bile and breaks down things like alcohol. It is the largest organ inside you, about 1.5 kg.',
   },
   lungs: {
     name: 'Lungs', color: '#e8a7a5', shape: t.lungs, spread: true, cell: 2.4,
-    text: 'They reach from just above the collarbones down to T12 at the back, close to the tops of the kidneys.',
+    text: 'They bring oxygen into the blood. They reach from just above the collarbones down to T12 at the back.',
   },
   muscles: {
     name: 'Back muscles', color: '#b0665b', shape: t.muscles, landmark: true, cell: 2.6,

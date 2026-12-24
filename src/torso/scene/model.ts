@@ -1,6 +1,7 @@
 import {
   BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, ShaderMaterial, type Plane,
 } from 'three';
+import { bendGlsl, bendOf, type Bend, type Moves } from '../anatomy/motion';
 import { PART_IDS, partOf, type PartId } from '../anatomy/parts';
 import { COLORS } from '../anatomy/tissue';
 import { AXES, axisOf, type Axis, type View } from './cut';
@@ -14,26 +15,31 @@ float glassAlpha(vec3 n, vec3 v, float solid) {
   return mix(0.05 + 0.5 * rim, 1.0, solid);
 }`;
 
-const partMaterial = (color: string, solid: { value: number }, seen: { value: number }) => {
+const partMaterial = (bend: Bend, moves: Moves, color: string, solid: { value: number }, seen: { value: number }) => {
   const material = new MeshStandardMaterial({ color, roughness: 0.55 });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { solid, seen });
-    shader.fragmentShader = `uniform float solid, seen;\n${GLASS_ALPHA}\n${shader.fragmentShader.replace(
-      '#include <opaque_fragment>', 'diffuseColor.a = glassAlpha(normal, vViewPosition, solid) * seen;\n#include <opaque_fragment>')}`;
+    Object.assign(shader.uniforms, { solid, seen }, moves.uniforms);
+    shader.vertexShader = `${bendGlsl(bend)}\n${shader.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = bent(position, normal);')}`;
+    // A squeezed ring is darker, and easier to see in glass.
+    shader.fragmentShader = `uniform float solid, seen;\nvarying float vSqueeze;\n${GLASS_ALPHA}\n${shader.fragmentShader.replace(
+      '#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.45 * vSqueeze;\ndiffuseColor.a = min(1.0, glassAlpha(normal, vViewPosition, solid) + 0.5 * vSqueeze) * seen;\n#include <opaque_fragment>')}`;
   };
+  // Materials that bend differently are different programs.
+  material.customProgramCacheKey = () => bend;
   return material;
 };
 
 /** Skin that turns to glass: see-through where it faces you, visible at the outline. */
-const skinMaterial = () =>
+const skinMaterial = (moves: Moves) =>
   new ShaderMaterial({
     transparent: true, clipping: true,
-    uniforms: { fade: { value: 1 }, color: { value: new Color(COLORS.SKIN) } },
+    uniforms: { ...moves.uniforms, fade: { value: 1 }, color: { value: new Color(COLORS.SKIN) } },
     vertexShader: /* glsl */ `
+      ${bendGlsl('outer')}
       #include <clipping_planes_pars_vertex>
       varying vec3 vN; varying vec3 vV;
       void main() {
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vec4 mvPosition = modelViewMatrix * vec4(bent(position, normal), 1.0);
         vN = normalMatrix * normal; vV = -mvPosition.xyz;
         #include <clipping_planes_vertex>
         gl_Position = projectionMatrix * mvPosition;
@@ -77,20 +83,26 @@ export class Model {
   private readonly skin: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly skinDepth: Mesh;
 
-  constructor(private readonly clip: Plane[], surfaces: Surfaces) {
+  constructor(private readonly clip: Plane[], surfaces: Surfaces, moves: Moves) {
     for (const id of PART_IDS) {
       const solid = { value: 1 }, seen = { value: 1 };
-      const mesh = new Mesh(toGeometry(surfaces.get(id)!), partMaterial(partOf(id).color, solid, seen));
+      const mesh = new Mesh(toGeometry(surfaces.get(id)!), partMaterial(bendOf(id), moves, partOf(id).color, solid, seen));
       mesh.material.emissive.set(partOf(id).color);
       this.parts.set(id, { mesh, solid, seen });
       this.group.add(mesh);
     }
     const geometry = toGeometry(surfaces.get('skin')!);
-    this.skin = new Mesh(geometry, skinMaterial());
+    this.skin = new Mesh(geometry, skinMaterial(moves));
     this.skin.material.clippingPlanes = clip;
     this.skin.renderOrder = 11;
     // Drawn just before the skin and invisibly, so only the nearest layer of glass shows.
-    this.skinDepth = new Mesh(geometry, new MeshStandardMaterial({ colorWrite: false, transparent: true, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
+    const depth = new MeshStandardMaterial({ colorWrite: false, transparent: true, clippingPlanes: clip, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+    depth.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, moves.uniforms);
+      shader.vertexShader = `${bendGlsl('outer')}\n${shader.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = bent(position, normal);')}`;
+    };
+    depth.customProgramCacheKey = () => 'skin depth';
+    this.skinDepth = new Mesh(geometry, depth);
     this.skinDepth.renderOrder = 10;
     this.group.add(this.skin, this.skinDepth);
   }

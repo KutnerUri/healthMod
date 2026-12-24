@@ -126,7 +126,8 @@ const ureter = (side: 1 | -1, top: number): Vec4[] => [
   [58 * side, -180, 6, 2.2], [46 * side, -206, 16, 2.2], [24 * side, -212, 30, 2.2],
 ];
 export const LEFT_URETER = ureter(1, 9);
-export const ureters: Shape = union(tube(LEFT_URETER), tube(ureter(-1, -3)));
+export const RIGHT_URETER = ureter(-1, -3);
+export const ureters: Shape = union(tube(LEFT_URETER), tube(RIGHT_URETER));
 export const bladder: Shape = blend(20, ellipsoid([0, -192, 46], [42, 27, 33]), ellipsoid([0, -207, 40], [26, 20, 22]));
 
 // Heart and large vessels
@@ -137,26 +138,33 @@ export const heart: Shape = blend(16,
 );
 /** Where the aorta splits, one branch for each leg. */
 export const AORTA_FORK: Vec4 = [3, -70, 29, 5.5];
-export const aorta: Shape = union(
-  tube([
+/** From the heart, over the arch and down to the fork. */
+export const AORTA_PATH: readonly Vec4[] = [
     [2, 214, 36, 13], [-10, 238, 38, 13.5], [-6, 262, 26, 13], [8, 268, 6, 12], [22, 256, -10, 11.5], [25, 232, -13, 11], [24, 190, -10, 10.5], [16, 140, 0, 10], [7, 100, 12, 9.5],
     [4, 69, 20, 9], [4, 30, 26, 8.4], [4, 0, 28, 7.2], [4, -40, 30, 7], [3, -72, 29, 6.8],
-  ]),
+];
+/** To the left kidney and the right one, from the aorta. */
+export const KIDNEY_ARTERIES: readonly (readonly Vec4[])[] = [[[6, 28, 24, 3.6], [26, 22, 17, 3.2], [45, 12, 4, 3]], [[0, 28, 22, 3.6], [-22, 20, 13, 3.2], [-45, 0, 3, 3]]];
+export const aorta: Shape = union(
+  tube(AORTA_PATH),
   tube([[-8, 262, 24, 6], [-14, 285, 18, 5.5], [-24, 312, 8, 5]]), // to the head and arms
   tube([[4, 268, 12, 5], [12, 295, 8, 4.5], [20, 330, 4, 4]]),
   tube([[14, 266, 2, 5], [26, 292, -2, 5], [40, 312, -4, 4.5]]),
   tube([AORTA_FORK, [18, -95, 29, 5], [38, -128, 22, 5], [62, -158, 38, 4.6], [84, -192, 62, 4.6]]), // to the legs
   tube([AORTA_FORK, [-12, -95, 32, 5], [-36, -128, 24, 5], [-62, -158, 38, 4.6], [-84, -192, 62, 4.6]]),
-  tube([[6, 28, 24, 3.6], [26, 22, 17, 3.2], [45, 12, 4, 3]]), // to the kidneys
-  tube([[0, 28, 22, 3.6], [-22, 20, 13, 3.2], [-45, 0, 3, 3]]),
+  ...KIDNEY_ARTERIES.map((path) => tube(path)),
 );
+/** Up to the heart, from the legs and belly and from the head and arms. */
+export const CAVA_PATHS: readonly (readonly Vec4[])[] = [
+  [[-17, -106, 22, 9.5], [-22, -72, 27, 10.5], [-24, 0, 28, 11], [-25, 50, 28, 11.5], [-25, 90, 26, 12], [-24, 126, 26, 12], [-25, 166, 28, 12]],
+  [[-28, 282, 18, 9], [-30, 246, 24, 9.5], [-30, 214, 28, 10]],
+];
+/** From the left kidney and the right one. The left one crosses in front of the aorta. */
+export const KIDNEY_VEINS: readonly (readonly Vec4[])[] = [[[46, 10, 12, 4.4], [26, 14, 30, 4.8], [2, 12, 42, 4.6], [-22, 10, 34, 5.5]], [[-46, -4, 10, 4.6], [-26, 8, 26, 5.5]]];
 export const cava: Shape = union(
-  tube([[-17, -106, 22, 9.5], [-22, -72, 27, 10.5], [-24, 0, 28, 11], [-25, 50, 28, 11.5], [-25, 90, 26, 12], [-24, 126, 26, 12], [-25, 166, 28, 12]]),
-  tube([[-30, 214, 28, 10], [-30, 246, 24, 9.5], [-28, 282, 18, 9]]), // from the head and arms
+  ...[...CAVA_PATHS, ...KIDNEY_VEINS].map((path) => tube(path)),
   tube([[-17, -104, 22, 8], [-36, -132, 12, 6.5], [-58, -160, 26, 5.5], [-74, -190, 54, 5.5]]),
   tube([[-15, -106, 20, 8], [14, -118, 16, 6.5], [40, -140, 10, 6], [58, -162, 26, 5.5], [74, -190, 54, 5.5]]),
-  tube([[-22, 10, 34, 5.5], [2, 12, 42, 4.6], [26, 14, 30, 4.8], [46, 10, 12, 4.4]]), // from the kidneys; the left one crosses in front of the aorta
-  tube([[-26, 8, 26, 5.5], [-46, -4, 10, 4.6]]),
 );
 
 // Digestion
@@ -225,11 +233,13 @@ export const smallIntestine: Shape = union(tube(DUODENUM_PATH), tube(SMALL_INTES
 // Breathing
 
 /** It bends a little to the right, around the arch of the aorta. */
-export const windpipe: Shape = union(
-  tube([[0, 382, 28, 8.5], [0, 320, 14, 8.5], [-9, 285, 5, 8.5], [-13, 252, 0, 8.5]]),
-  tube([[-13, 254, 0, 7], [-28, 236, -2, 6.5], [-46, 218, -6, 5]]),
-  tube([[-13, 254, 0, 7], [4, 240, 3, 6], [27, 226, 9, 5.5], [50, 216, 3, 5]]),
-);
+export const WINDPIPE_PATH: readonly Vec4[] = [[0, 382, 28, 8.5], [0, 320, 14, 8.5], [-9, 285, 5, 8.5], [-13, 252, 0, 8.5]];
+/** Its branches to the right lung and the left one. */
+export const BRANCH_PATHS: readonly (readonly Vec4[])[] = [
+  [[-13, 254, 0, 7], [-28, 236, -2, 6.5], [-46, 218, -6, 5]],
+  [[-13, 254, 0, 7], [4, 240, 3, 6], [27, 226, 9, 5.5], [50, 216, 3, 5]],
+];
+export const windpipe: Shape = union(tube(WINDPIPE_PATH), ...BRANCH_PATHS.map((path) => tube(path)));
 export const lungs: Shape = overlap(16,
   without(16, // the notch that leaves the heart uncovered
     without(16, overlap(30, grow(CAVITY, -3), bothSides(below([-1, 0, 0], -10))), grow(DOME, 4.5)),

@@ -2,6 +2,7 @@ import { AmbientLight, Color, DirectionalLight, HemisphereLight, PerspectiveCame
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Insets } from '../../explorer/explorer';
 import { Pace } from '../../explorer/pace';
+import { MOTIONS, Moves, type GutSpeed, type Motion } from '../anatomy/motion';
 import { PART_IDS, partAt, type PartId } from '../anatomy/parts';
 import { clamp, lerp, type Vec3 } from '../anatomy/shape';
 import { AXES, axisOf, type View } from './cut';
@@ -28,6 +29,12 @@ export interface ViewState {
   solid?: readonly PartId[];
   /** Names to show instead of the vertebrae and sides. */
   marks?: readonly Mark[];
+  /** What moves by itself. With reduced motion set, nothing does. */
+  motions?: readonly Motion[];
+  /** How fast each section of the gut squeezes, compared with normal. */
+  gutSpeed?: GutSpeed;
+  /** Holds everything that moves by itself. */
+  paused?: boolean;
   /** Ids of the added layers that are on. */
   layers?: readonly string[];
 }
@@ -71,7 +78,8 @@ export class Viewer {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(FOV, 1, 40, 8000);
   private readonly controls: OrbitControls;
-  private readonly slice = new Slice();
+  private readonly moves = new Moves();
+  private readonly slice = new Slice(this.moves);
   private readonly model: Model;
   private readonly labels: Labels;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -82,9 +90,12 @@ export class Viewer {
   private styles: ReadonlyMap<PartId, Style> = new Map();
   /** How clearly each added layer shows. */
   private shown: ReadonlyMap<string, number> = new Map();
+  /** How strongly each motion shows. */
+  private moving: Readonly<Record<Motion, number>> = { breathing: 0, heartbeat: 0, digestion: 0 };
+  private last = 0;
   /** How far the body lies over, in radians. */
   private roll = 0;
-  private change?: { from: Look; before: ViewState; styles: ReadonlyMap<PartId, Style>; shown: ReadonlyMap<string, number>; start: number; duration: number };
+  private change?: { from: Look; before: ViewState; styles: ReadonlyMap<PartId, Style>; shown: ReadonlyMap<string, number>; moving: Readonly<Record<Motion, number>>; start: number; duration: number };
   private readonly overlay: Overlay;
   private readonly pace: Pace;
   private insets: Insets = NO_INSETS;
@@ -97,7 +108,7 @@ export class Viewer {
 
   constructor(private readonly canvas: HTMLCanvasElement, labelLayer: HTMLElement, surfaces: Surfaces, onPick: (id: PartId | undefined) => void, private readonly onTurn: (seen: string, byVisitor: boolean) => void, private readonly layers: readonly Layer[] = [], private readonly covered: () => Insets = () => NO_INSETS) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.model = new Model([this.slice.plane], surfaces);
+    this.model = new Model([this.slice.plane], surfaces, this.moves);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.localClippingEnabled = true;
     this.overlay = new Overlay(this.renderer);
@@ -153,7 +164,7 @@ export class Viewer {
       this.glide = moves ? { from, fromTarget: this.controls.target.clone(), fromRoll: this.roll, fromInsets: this.insets, to: place, turn, start: now, duration } : undefined;
       if (!moves) this.settle(place);
     }
-    this.change = moves && this.look && before ? { from: this.look, before, styles: this.styles, shown: this.shown, start: now, duration } : undefined;
+    this.change = moves && this.look && before ? { from: this.look, before, styles: this.styles, shown: this.shown, moving: this.moving, start: now, duration } : undefined;
     this.state = next;
     if (!this.change) this.look = lookOf(next);
     this.draw();
@@ -200,6 +211,12 @@ export class Viewer {
       return [id, lerp(change?.shown.get(id) ?? to, to, eased)];
     }));
 
+    this.moving = Object.fromEntries(MOTIONS.map((id) => {
+      const to = Number(!this.calm.matches && (state.motions?.includes(id) ?? false));
+      return [id, lerp(change?.moving[id] ?? to, to, eased)];
+    })) as Record<Motion, number>;
+    this.moves.set(this.moving);
+
     if (look.glass > 0) {
       this.slice.clear();
       this.model.poseWhole(look.skin, this.styles);
@@ -222,7 +239,7 @@ export class Viewer {
     for (const layer of this.layers) {
       const shown = all ?? this.shown.get(layer.id) ?? 0;
       layer.object.visible = shown > 0.01;
-      if (layer.object.visible) layer.update({ now, shown, pass, look: this.look ?? { view: 'whole', cut: 0, skin: GLASS_SKIN, glass: 1 }, roll: this.roll });
+      if (layer.object.visible) layer.update({ now, time: this.moves.time, breath: this.moves.uniforms.breath.value, gut: this.moves.gut, hidden: this.state?.hidden ?? new Set(), shown, pass, look: this.look ?? { view: 'whole', cut: 0, skin: GLASS_SKIN, glass: 1 }, roll: this.roll });
     }
   }
 
@@ -279,14 +296,17 @@ export class Viewer {
     this.controls.update();
     // The controls always hold the camera upright, so it leans over after them.
     this.camera.rotateZ(this.roll);
+    const isAlive = !state.paused && !this.calm.matches && (MOTIONS.some((id) => this.moving[id] || state.motions?.includes(id)) || this.layers.some(({ id, moving }) => moving && (this.shown.get(id) || state.layers?.includes(id))));
+    if (isAlive) this.moves.advance((now - this.last) / 1000, state.gutSpeed);
+    this.last = now;
     this.pace.before(now);
     this.paint(now);
     this.labels.update({
       camera: this.camera, width: this.size.x, height: this.size.y, insets: this.insets, view: state.view, cut: state.cut, hidden: state.hidden, selected: state.selected,
-      names: state.names, marks: state.marks, visible: !this.change && (state.skin < 1 || !!axisOf(state.view)),
+      names: state.names, still: !this.moving.breathing, marks: state.marks, visible: !this.change && (state.skin < 1 || !!axisOf(state.view)),
     });
     this.onTurn(describe(this.camera.position.clone().sub(this.controls.target), this.roll), this.isTurned);
-    if (this.glide || this.change || this.layers.some(({ id, moving }) => moving && this.shown.get(id))) this.draw();
+    if (this.glide || this.change || isAlive) this.draw();
   }
 
   /** Swings around the target, the short way, instead of cutting through the body. Long turns pull back a little on the way, to show where they go. */

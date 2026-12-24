@@ -5,5 +5,5 @@ const post = postMessage as (message: unknown, transfer: Transferable[]) => void
 
 addEventListener('message', ({ data: id }: MessageEvent<SurfaceId>) => {
   const surface = buildSurface(id);
-  post({ id, surface }, [surface.positions.buffer, surface.normals.buffer, surface.indices.buffer]);
+  post({ id, surface }, [surface.positions.buffer, surface.normals.buffer, surface.indices.buffer, ...(surface.ways ? [surface.ways.buffer] : [])]);
 });

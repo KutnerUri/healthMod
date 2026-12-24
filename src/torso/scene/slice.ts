@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Mesh, Plane, RGBAFormat, ShaderMaterial } from 'three';
+import type { Moves } from '../anatomy/motion';
 import { PART_IDS, type PartId } from '../anatomy/parts';
 import { ShaderCode } from '../anatomy/shape';
 import { AXES, BOUNDS, type Axis } from './cut';
@@ -15,7 +16,7 @@ export class Slice {
   readonly plane = new Plane();
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
 
-  constructor() {
+  constructor(moves: Moves) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(12), 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -28,7 +29,7 @@ export class Slice {
     texture.needsUpdate = true;
     this.mesh = new Mesh(geometry, new ShaderMaterial({
       vertexShader: cutVertex, fragmentShader, side: DoubleSide,
-      uniforms: { selected: { value: 0 }, table: { value: texture } },
+      uniforms: { selected: { value: 0 }, table: { value: texture }, breath: moves.uniforms.breath },
     }));
     this.mesh.frustumCulled = false;
     this.clear();

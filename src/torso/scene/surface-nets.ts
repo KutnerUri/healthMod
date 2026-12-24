@@ -1,6 +1,8 @@
 import { clamp, type Box, type Field } from '../anatomy/shape';
 
-export interface Surface { positions: Float32Array; normals: Float32Array; indices: Uint32Array }
+export interface Surface { positions: Float32Array; normals: Float32Array; indices: Uint32Array;
+  /** For the gut: the middle of the tube nearest to each vertex, and how far along it is. */
+  ways?: Float32Array }
 
 const BLOCK = 4;
 

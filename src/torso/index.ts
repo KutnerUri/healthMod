@@ -8,11 +8,15 @@ import type { Layer } from './layers/layer';
 import { buildSurfaces } from './scene/surfaces';
 import { Viewer } from './scene/viewer';
 
-export { GUT, type GutSection } from './anatomy/gut';
+export { GUT, GUT_START, gutAt, pathThrough, type GutSection, type Path } from './anatomy/gut';
+export type { GutSpeed, GutWaves, Motion } from './anatomy/motion';
 export { depthAt, heightsOf, levelAt, middleOf } from './anatomy/measure';
 export { PART_IDS, distanceTo, partAt, partOf, type Part, type PartId } from './anatomy/parts';
 export type { Vec3, Vec4 } from './anatomy/shape';
 export type { Layer, LayerFrame } from './layers/layer';
+export { Dots, scatter, scatterBall, type Dot } from './layers/dots';
+export { airLayer, bloodLayer, urineLayer } from './layers/flows';
+export { NUTRIENT, foodLayer, steadyMeal, type FoodBit } from './layers/food';
 export { StomachContents } from './layers/stomach-contents';
 export { AXES, axisOf, type Axis, type View } from './scene/cut';
 export type { Mark } from './scene/labels';

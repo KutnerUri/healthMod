@@ -84,7 +84,7 @@ function rulersFor(axis: Axis, cut: number, selected: readonly PartId[]): Ruler[
 
 export interface LabelOptions {
   camera: Camera; width: number; height: number; insets: Insets; view: View; cut: number;
-  hidden: ReadonlySet<PartId>; selected: readonly PartId[]; names: boolean; marks?: readonly Mark[]; visible: boolean;
+  hidden: ReadonlySet<PartId>; selected: readonly PartId[]; names: boolean; /** Distances are only true for a body that holds still. */ still: boolean; marks?: readonly Mark[]; visible: boolean;
 }
 
 /** Name tags and rulers pinned to the model. */
@@ -101,7 +101,8 @@ export class Labels {
 
   update(options: LabelOptions) {
     const { camera, width, height, insets, visible, names, selected } = options;
-    const { labels, rulers } = visible ? this.contents(options) : { labels: [], rulers: [] };
+    const { labels, rulers: all } = visible ? this.contents(options) : { labels: [], rulers: [] };
+    const rulers = options.still ? all : [];
     const toScreen = (at: Vec3) => {
       this.v.set(...at).project(camera);
       return { x: ((this.v.x + 1) / 2) * width, y: ((1 - this.v.y) / 2) * height, behind: this.v.z > 1 };
