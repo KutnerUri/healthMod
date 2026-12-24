@@ -137,6 +137,35 @@ function plantCell(pen: CanvasRenderingContext2D, x: number, y: number, size: nu
   pen.restore();
 }
 
+/**
+ * Microbes at work on what is left of a piece in the large intestine: a few rod-shaped bacteria against it, and
+ * bubbles of gas rising off. `much` is from 1 to 3, and `shown` eases it in.
+ */
+function ferment(pen: CanvasRenderingContext2D, x: number, y: number, unit: number, id: number, much: number, shown: number, colors: Palette, drift: number) {
+  const alpha = pen.globalAlpha;
+  pen.strokeStyle = colors.microbe;
+  pen.lineCap = 'round';
+  for (let i = 0; i < much; i++) {
+    const n = id * 5 + i;
+    const around = 6.3 * scatter(19, n) + 0.8 * wander(19, n, 0.5 * drift), far = (7 + 3 * scatter(20, n)) * unit;
+    const bx = x + far * Math.cos(around), by = y + far * Math.sin(around), turn = around + 1.6 + wander(20, n, 0.8 * drift);
+    pen.globalAlpha = alpha * shown;
+    pen.lineWidth = 2.6 * unit;
+    pen.beginPath();
+    pen.moveTo(bx - 1.8 * unit * Math.cos(turn), by - 1.8 * unit * Math.sin(turn));
+    pen.lineTo(bx + 1.8 * unit * Math.cos(turn), by + 1.8 * unit * Math.sin(turn));
+    pen.stroke();
+    // Each bubble swells as it rises, fades, and another follows.
+    const u = (0.35 * drift + scatter(21, n)) % 1;
+    pen.globalAlpha = alpha * shown * (1 - u) * 0.9;
+    pen.lineWidth = 0.9 * unit;
+    pen.beginPath();
+    pen.arc(bx + 2 * unit * wander(21, n, 1.5 * drift), by - 16 * unit * u, (1.2 + 2 * u) * unit, 0, 2 * Math.PI);
+    pen.stroke();
+  }
+  pen.globalAlpha = alpha;
+}
+
 function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, colors: Palette, drift: number, unit: number) {
   const lit = (s: Sample) => {
     if (s.along < DUO) return 0;
@@ -164,9 +193,14 @@ function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, m
     const size = (meal === 'whole' ? 14 : 11) * unit * Math.min(1, p.share);
     food.push({
       along: Math.min(END - 8, alongOf(p.x)),
-      show: (x, y, r) => plantCell(pen, x + (0.45 * (scatter(3, p.id) - 0.5) + 0.2 * wander(11, p.id, 0.7 * drift)) * r,
-        y + (0.45 * (scatter(4, p.id) - 0.5) + 0.2 * wander(12, p.id, 0.7 * drift)) * r,
-        size, p.id + 0.6 * wander(13, p.id, 0.4 * drift), inside, broken, meal, colors),
+      show: (x, y, r) => {
+        const cx = x + (0.45 * (scatter(3, p.id) - 0.5) + 0.2 * wander(11, p.id, 0.7 * drift)) * r;
+        const cy = y + (0.45 * (scatter(4, p.id) - 0.5) + 0.2 * wander(12, p.id, 0.7 * drift)) * r;
+        plantCell(pen, cx, cy, size, p.id + 0.6 * wander(13, p.id, 0.4 * drift), inside, broken, meal, colors);
+        // Fibre alone feeds a few. The starch that a whole cell still carries feeds more.
+        // Every other one of those drawn has company, so that the cells stay in view.
+        if (p.x > LENGTH && p.id % 4 === 0) ferment(pen, cx, cy, unit, p.id, 1 + Math.round(Math.min(1, (8 * energy) / full)), Math.min(1, (p.x - LENGTH) / 0.4), colors, drift);
+      },
     });
   }
 
@@ -225,11 +259,13 @@ export interface FlatFrame {
   /** The part of the canvas that no controls cover. */
   top: number; bottom: number;
   momentOf: (meal: MealId) => Moment;
+  /** The most GLP-1 either meal reaches, which fills a bar. */
+  peak: number;
   colors: Palette;
   drift: number;
 }
 
-export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, colors, drift }: FlatFrame) {
+export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, peak, colors, drift }: FlatFrame) {
   const ratio = devicePixelRatio, width = canvas.clientWidth, height = canvas.clientHeight;
   if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
   if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
@@ -272,18 +308,15 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     pen.textAlign = 'center';
     pen.font = '600 15px system-ui, sans-serif';
     pen.fillText(MEALS[meal].name, centre, y - 10);
-    // How full it feels: what the stomach still holds, and what GLP-1 adds.
-    const stomach = moment.stomach / ENERGY, glp1 = 0.7 * moment.glp1, long = half - 36, x = centre - long / 2;
+    // How much GLP-1 is about, against the most that either meal reaches.
+    const long = half - 36, x = centre - long / 2;
     pen.font = '11px system-ui, sans-serif';
-    pen.fillText('feeling full', centre, y + tall + 28);
+    pen.fillText('GLP-1', centre, y + tall + 28);
     pen.globalAlpha = 0.15 * split;
     pen.fillRect(x, y + tall + 8, long, 8);
     pen.globalAlpha = split;
-    const filled = (long * moment.fullness) / (stomach + glp1 || 1);
-    pen.fillStyle = colors.husk;
-    pen.fillRect(x, y + tall + 8, filled * stomach, 8);
     pen.fillStyle = colors.awake;
-    pen.fillRect(x + filled * stomach, y + tall + 8, filled * glp1, 8);
+    pen.fillRect(x, y + tall + 8, long * Math.min(1, moment.glp1 / peak), 8);
   });
   pen.globalAlpha = 1;
 }

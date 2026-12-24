@@ -37,6 +37,7 @@ export async function start() {
   const hidden = new Set(PART_IDS.filter((id) => !GUT_PARTS.includes(id) && !AROUND.includes(id)));
   const moment = () => momentAt(runs[meal], minute);
   const momentOf = (id: MealId) => momentAt(runs[id], minute);
+  const peak = Math.max(...Object.values(runs).flatMap((run) => run.map((m) => m.glp1)));
   /** Whether the flat drawing is wanted, and how far the change to it has come. */
   let flat = false, change = 0;
   const note = cameraNote();
@@ -106,7 +107,7 @@ export async function start() {
     const project = note.project(canvas.clientWidth, canvas.clientHeight);
     if (!project) return;
     const room = explorer.insets();
-    drawFlat(canvas, { at: change, project, top: room.top + 8, bottom: canvas.clientHeight - room.bottom - 6, momentOf, colors, drift: drift() });
+    drawFlat(canvas, { at: change, project, top: room.top + 8, bottom: canvas.clientHeight - room.bottom - 6, momentOf, peak, colors, drift: drift() });
     explorer.canvas.style.opacity = String(1 - flatness(change));
     explorer.labels.style.opacity = explorer.canvas.style.opacity;
   }
