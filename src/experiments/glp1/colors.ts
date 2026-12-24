@@ -1,9 +1,9 @@
-/** Two colors carry meaning: gold is food, teal is the body answering. */
+/** Gold is the gut's wall lit by its L cells. Food is plant green and cream, so that the two never mix. */
 const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 
 export function palette() {
   return dark()
-    ? { whole: '#f0b440', milled: '#f6dc9c', husk: '#a88a5c', blood: '#f0654a', rest: '#4f7f77', awake: '#3fd6c0', spark: '#b8fff1', wall: '#c9907c', ink: '#f2eee8' }
-    : { whole: '#ad7300', milled: '#d3a94f', husk: '#7a6244', blood: '#b83a26', rest: '#7faaa2', awake: '#00796b', spark: '#3fb8a6', wall: '#b9806c', ink: '#1d1b19' };
+    ? { paper: '#17130f', inside: '#2a1f1a', wall: '#8a675c', awake: '#ffc53d', husk: '#8fae62', cell: '#4d6138', starch: '#e6ecc0', milled: '#efe9d2', ink: '#f2eee8' }
+    : { paper: '#fbf7f1', inside: '#f3e2d8', wall: '#b98d7e', awake: '#e29400', husk: '#557536', cell: '#b5c98a', starch: '#5c6b2c', milled: '#8b8a55', ink: '#1d1b19' };
 }
 export type Palette = ReturnType<typeof palette>;

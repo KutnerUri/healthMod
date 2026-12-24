@@ -26,12 +26,11 @@ const sources = [
   />
 
   <section id="ribbon" class="glass" aria-label="Time since the meal">
-    <button id="straighten" type="button">Straighten the gut</button>
+    <button id="simplify" type="button">Simplify</button>
     <ul class="key">
-      <li style="--c: var(--food)">food</li>
-      <li style="--c: var(--awake)">L cells and GLP-1</li>
+      <li style="--c: var(--awake)">gut wall releasing GLP-1</li>
+      <li style="--c: var(--food)">chickpea cells</li>
     </ul>
-    <canvas id="strips" role="img" aria-label="The whole and the milled meal along a straightened gut, with how full each one feels"></canvas>
     <div class="now">
       <button id="play" type="button">Play</button>
       <strong id="when">Just eaten</strong>
@@ -41,6 +40,8 @@ const sources = [
     <div id="hours" aria-hidden="true"></div>
   </section>
 
+  <canvas id="flat" role="img" aria-label="The gut drawn flat, whole chickpeas beside milled. The wall turns gold where L cells release GLP-1."></canvas>
+
   <script>
     import { start } from '../experiments/glp1/app';
     start();
@@ -48,30 +49,29 @@ const sources = [
 </Base>
 
 <style>
-  /* Gold is food, teal is the body answering. */
-  :global(.explorer), #ribbon { --food: #ad7300; --awake: #00796b; }
+  /* Gold is the gut's wall lit by its L cells, green is the food. */
+  :global(.explorer), #ribbon { --food: #557536; --awake: #e29400; }
   @media (prefers-color-scheme: dark) {
     :global(:root) { --bg: #17130f; }
-    :global(.explorer), #ribbon { --food: #f0b440; --awake: #3fd6c0; }
+    :global(.explorer), #ribbon { --food: #8fae62; --awake: #ffc53d; }
   }
   /* The shared slider counts meal minutes. The ribbon below counts screen seconds. */
   :global(.explorer .slider) { display: none !important; }
+  #flat { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #ribbon { width: min(600px, 100%); border-radius: 16px; padding: 8px 16px 6px; font-size: 12px; }
-  .key { display: flex; justify-content: flex-end; gap: 10px; list-style: none; margin: 0 0 6px; padding: 0; color: var(--muted); font-size: 11px; }
-  .key li::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: var(--c); }
-  #straighten { display: block; margin: 0 auto 6px; padding: 0 14px; font-weight: 600; }
-  #ribbon.straight :is(#strips) { display: none; }
-  #strips { display: block; width: 100%; height: 112px; cursor: pointer; }
-  .now { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 32px; cursor: pointer; }
+  #simplify { display: block; margin: 0 auto 6px; padding: 0 20px; font-weight: 600; }
+  .key { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 12px; list-style: none; margin: 0 0 6px; padding: 0; color: var(--muted); font-size: 11px; }
+  .key li::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 3px; background: var(--c); }
+  .now { display: flex; align-items: center; gap: 10px; }
   .now strong { font-size: 16px; flex: 1; }
   .now span { color: var(--muted); }
-  button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 32px; cursor: pointer; }
   #play { padding: 0 12px; min-width: 64px; }
   #time { width: 100%; margin: 4px 0 0; accent-color: var(--awake); }
   #hours { position: relative; height: 14px; color: var(--muted); margin: 0 8px; }
   #hours :global(span) { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 
-  /* On a phone the room goes to the body and the strips. */
+  /* On a phone the room goes to the body. */
   @media (max-width: 760px) {
     :global(.explorer .where) { display: none; }
     :global(.explorer .words) { min-height: 96px; padding-top: 6px; }

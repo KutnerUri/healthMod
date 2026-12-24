@@ -310,3 +310,10 @@ The straight 3D lines were too schematic: organs should keep their shapes. Balls
 did not read as L cells or GLP-1. `/glp1-2d/` tries a flat drawing instead: the
 digestive system in its own shape, plant cells as food, and a close look at the
 wall where L cells are cells that light up and send out waves.
+
+## Current direction (2026-12-25)
+
+The 3D body turns into a flat drawing of the same layout, then into two: whole
+and milled. The gut wall is stroked gold where L cells are awake, and food is
+green plant cells. This replaces the teal and gold scheme above. No balls for L
+cells or GLP-1, no straight pipes, no cell diagram.

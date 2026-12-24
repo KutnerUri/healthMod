@@ -1,17 +1,15 @@
 import { Explorer } from '../../explorer/explorer';
-import { Dots, PART_IDS, foodLayer, mountTorso, partOf, type PartId, type Shot, type ViewState } from '../../torso';
+import { PART_IDS, foodLayer, mountTorso, partOf, type PartId, type Shot, type ViewState } from '../../torso';
 import { palette } from './colors';
 import { momentAt } from './flow';
 import { SECONDS, about, minuteAt, secondAt } from './pace';
-import { foodBits, nutrientDots, signalDots } from './bits';
-import { SPOTS, glowLayer } from './glow';
+import { foodBits } from './bits';
+import { cameraNote, drawFlat, flatness } from './flat';
+import { glowLayer } from './glow';
 import { MINUTES, simulate, type MealId, type Moment } from './sim';
 import { GUIDES } from './story';
-import { drawStrips } from './strips';
-import { unfoldCells, unfoldLayer, type Unfold } from './unfold';
 
 type View = 'whole' | 'behind';
-const EVERYTHING: ReadonlySet<PartId> = new Set(PART_IDS);
 const GUT_PARTS: readonly PartId[] = ['stomach', 'smallIntestine', 'colon'];
 /** Kept faintly, to show where in the body this is. */
 const AROUND: readonly PartId[] = ['spine', 'pelvis'];
@@ -20,7 +18,7 @@ const FRAMES: Record<View, Shot> = {
   whole: { from: [0.18, 0.08, 1], target: [0, -25, 15], radius: 215 },
   behind: { from: [0.2, 0.12, -1], target: [0, -25, 0], radius: 215 },
 };
-/** Straight on, for the straightened gut. */
+/** Straight on, for turning into the flat drawing. */
 const FLAT: Shot = { from: [0, 0, 1], target: [0, -30, 20], radius: 215 };
 const LOOKS: Record<View, string> = { whole: 'The real small intestine is 10× longer.', behind: 'Seen from the back.' };
 
@@ -39,22 +37,19 @@ export async function start() {
   const hidden = new Set(PART_IDS.filter((id) => !GUT_PARTS.includes(id) && !AROUND.includes(id)));
   const moment = () => momentAt(runs[meal], minute);
   const momentOf = (id: MealId) => momentAt(runs[id], minute);
-  const unfold: Unfold = { at: 0 };
-  /** Whether the gut is on its way out of the body, or out of it. */
-  let straight = false;
+  /** Whether the flat drawing is wanted, and how far the change to it has come. */
+  let flat = false, change = 0;
+  const note = cameraNote();
   const drift = () => (calm.matches ? 0 : performance.now() / 1000);
 
-  const state = (): ViewState => (straight || unfold.at > 0 ? {
-    // The organs make way, and the gut is drawn by the layers that pull it straight.
-    view: 'whole', cut: 0, skin: 0, names: false, hidden: EVERYTHING, selected: [], layers: ['unfold', 'unfoldCells'],
-  } : {
-    view, cut: 0, skin: 0.3, names, hidden,
+  const state = (): ViewState => ({
+    view: flat ? 'whole' : view, cut: 0, skin: 0.3, names, hidden,
     selected: picked ? [picked] : GUT_PARTS, clear: [...GUT_PARTS, ...AROUND],
-    motions: ['digestion'], layers: ['glow', 'food', 'uptake', 'signal'],
+    motions: ['digestion'], layers: ['note', 'glow', 'food'],
     // The body keeps moving while the clock stands still.
     gutSpeed: { stomach: shownSpeed },
   });
-  const draw = (turn = false) => viewer.show(state(), turn ? { animate: true, shot: straight ? FLAT : FRAMES[view] } : {});
+  const draw = (turn = false) => viewer.show(state(), turn ? { animate: true, shot: flat ? FLAT : FRAMES[view] } : {});
 
   /** Brings the clock, the numbers and the charts to the current minute. */
   function readout() {
@@ -63,7 +58,6 @@ export async function start() {
     $<HTMLInputElement>('time').value = String(secondAt(minute));
     $<HTMLInputElement>('time').setAttribute('aria-valuetext', about(minute));
     $('play').textContent = playing ? 'Pause' : 'Play';
-    drawStrips($('strips'), runs, minute, meal, colors);
     shownSpeed = Math.round(now.stomachSpeed * 10) / 10;
   }
 
@@ -85,12 +79,7 @@ export async function start() {
     // A hidden tab stops the frames. Do not jump ahead on the way back.
     const seconds = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (unfold.at !== Number(straight)) {
-      unfold.at = calm.matches ? Number(straight) : Math.min(1, Math.max(0, unfold.at + (straight ? seconds / 7 : -seconds / 4)));
-      // Back in the body, the organs return.
-      if (!straight && unfold.at === 0) draw(true);
-      else if (calm.matches) draw();
-    }
+    change = calm.matches ? Number(flat) : Math.min(1, Math.max(0, change + (flat ? seconds : -seconds) / 4));
     if (glide) {
       glide.done = Math.min(1, glide.done + seconds / 1.5);
       const eased = glide.done * glide.done * (3 - 2 * glide.done);
@@ -107,7 +96,19 @@ export async function start() {
       // The layers follow the clock by themselves. The rest only needs a new picture when it changes.
       if (calm.matches || before !== shownSpeed || !playing) draw();
     }
+    paintFlat();
     requestAnimationFrame(tick);
+  }
+
+  /** The flat drawing lies over the body, and takes over from it. */
+  function paintFlat() {
+    const canvas = $<HTMLCanvasElement>('flat');
+    const project = note.project(canvas.clientWidth, canvas.clientHeight);
+    if (!project) return;
+    const room = explorer.insets();
+    drawFlat(canvas, { at: change, project, top: room.top + 8, bottom: canvas.clientHeight - room.bottom - 6, momentOf, colors, drift: drift() });
+    explorer.canvas.style.opacity = String(1 - flatness(change));
+    explorer.labels.style.opacity = explorer.canvas.style.opacity;
   }
 
   const explorer = new Explorer<View, PartId, MealId>({
@@ -122,7 +123,7 @@ export async function start() {
       const changed = guide !== meal;
       meal = guide;
       picked = undefined;
-      // The strips mark which meal the body shows.
+      // The play button and the time in words may need bringing up to date.
       if (changed) readout();
       glideTo(GUIDES[guide][index].minute);
     },
@@ -141,11 +142,8 @@ export async function start() {
     canvas: explorer.canvas, labels: explorer.labels,
     layers: [
       foodLayer(() => foodBits(meal, moment(), drift()), 1200),
-      new Dots('uptake', () => nutrientDots(moment(), drift()), 600),
-      new Dots('signal', () => signalDots(moment(), SPOTS, drift()), 160),
       glowLayer(moment, drift),
-      unfoldLayer(unfold, momentOf, colors),
-      new Dots('unfoldCells', () => unfoldCells(unfold, momentOf, colors, drift()), 340),
+      note.layer,
     ],
     insets: () => explorer.insets(),
     onPick: (part) => explorer.pick(part && GUT_PARTS.includes(part) ? part : undefined),
@@ -161,11 +159,12 @@ export async function start() {
     readout();
     draw();
   });
-  $('straighten').addEventListener('click', () => {
-    straight = !straight;
-    $('straighten').textContent = straight ? 'Back to the body' : 'Straighten the gut';
-    // The two straight lines take the place of the two strips.
-    $('ribbon').classList.toggle('straight', straight);
+  // The drawing lies right on the body's canvas.
+  explorer.canvas.after($('flat'));
+  $('simplify').addEventListener('click', () => {
+    flat = !flat;
+    $('simplify').textContent = flat ? 'Back to the body' : 'Simplify';
+    $('ribbon').classList.toggle('flat', flat);
     draw(true);
   });
   const time = $<HTMLInputElement>('time');
@@ -179,11 +178,6 @@ export async function start() {
     $('hours').append(mark);
   }
 
-  // A tap on a strip shows that meal in the body.
-  $('strips').addEventListener('click', (event) => {
-    const id: MealId = event.offsetY < 58 ? 'whole' : 'milled';
-    document.querySelector<HTMLButtonElement>(`.explorer [data-guide="${id}"]`)!.click();
-  });
   addEventListener('resize', readout);
   explorer.start();
   // Start by itself, unless the visitor asked for less motion.
