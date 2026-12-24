@@ -5,7 +5,7 @@
  */
 import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3, type Camera } from 'three';
 import { GUT_START, gutAt, scatter, type Layer } from '../../torso';
-import { alongOf, glowAt } from './bits';
+import { alongOf, glowAt, wander } from './bits';
 import type { Palette } from './colors';
 import { ENERGY, LENGTH, DUODENUM, MEALS, lCells, type MealId, type Moment } from './sim';
 
@@ -129,11 +129,11 @@ function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, m
   const food: { along: number; show(x: number, y: number, r: number): void }[] = [];
   const inStomach = 30 * Math.min(1, moment.stomach / ENERGY);
   for (let n = 0; n < Math.ceil(inStomach); n++) {
-    const sway = Math.sin(1.7 * drift + 6 * scatter(8, n));
     food.push({
       along: STOMACH + (DUO - STOMACH) * (0.2 + 0.68 * scatter(5, n)),
-      show: (x, y, r) => plantCell(pen, x + (1.2 * (scatter(6, n) - 0.5) + 0.08 * sway) * r, y + 1.2 * (scatter(7, n) - 0.5) * r,
-        9 * unit * Math.min(1, inStomach - n), 6 * scatter(9, n) + 0.2 * sway, 1, meal, colors),
+      show: (x, y, r) => plantCell(pen, x + (1.2 * (scatter(6, n) - 0.5) + 0.12 * wander(11, n, 0.7 * drift)) * r,
+        y + (1.2 * (scatter(7, n) - 0.5) + 0.12 * wander(12, n, 0.7 * drift)) * r,
+        9 * unit * Math.min(1, inStomach - n), 6 * scatter(9, n) + 0.4 * wander(13, n, 0.4 * drift), 1, meal, colors),
     });
   }
   for (const p of moment.portions) {
@@ -142,9 +142,10 @@ function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, m
     // An emptied husk stays. Milled food that is taken up is gone, apart from a little fibre.
     const size = (meal === 'whole' ? 9 : 5 + 5 * inside) * unit * Math.min(1, p.share);
     food.push({
-      along: Math.min(END - 8, alongOf(p.x)) + 5 * Math.sin(4 * drift + p.id),
-      show: (x, y, r) => plantCell(pen, x + 0.45 * (scatter(3, p.id) - 0.5) * r, y + 0.45 * (scatter(4, p.id) - 0.5) * r,
-        size, p.id + 0.6 * drift, inside, meal, colors),
+      along: Math.min(END - 8, alongOf(p.x)),
+      show: (x, y, r) => plantCell(pen, x + (0.45 * (scatter(3, p.id) - 0.5) + 0.22 * wander(11, p.id, 0.7 * drift)) * r,
+        y + (0.45 * (scatter(4, p.id) - 0.5) + 0.22 * wander(12, p.id, 0.7 * drift)) * r,
+        size, p.id + 0.6 * wander(13, p.id, 0.4 * drift), inside, meal, colors),
     });
   }
 
@@ -157,8 +158,10 @@ function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, m
     const feed = (upTo: number) => {
       for (; next < here.length && here[next].along <= upTo; next++) {
         const { along, show } = here[next];
-        const s = section.reduce((a, b) => (Math.abs(b.along - along) < Math.abs(a.along - along) ? b : a));
-        show(s.x, s.y, s.r);
+        // Between two drawn points, so that it glides and does not hop from one to the next.
+        const i = Math.min(section.length - 1, Math.max(1, section.findIndex((s) => s.along >= along)));
+        const a = section[i - 1], b = section[i], u = Math.min(1, Math.max(0, (along - a.along) / (b.along - a.along || 1)));
+        show(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.r + (b.r - a.r) * u);
       }
     };
     /** Only the small intestine passes over itself. The rest gets all its edges first, so that they stay smooth. */

@@ -15,6 +15,16 @@ export function alongOf(x: number) {
 
 const reach = (n: number, much: number): Vec3 => { const [x, y, z] = scatterBall(n); return [x * much, y * much, z * much]; };
 
+/**
+ * A slow random walk, from -1 to 1, its own for each `axis` and piece `n`. It has no beat and never jumps, a calm
+ * likeness of Brownian motion. `t` counts about one change of course per unit.
+ */
+export function wander(axis: number, n: number, t: number) {
+  const at = t + 97 * scatter(axis, n), i = Math.floor(at), u = at - i;
+  const from = scatter(axis, n * 4096 + i), to = scatter(axis, n * 4096 + i + 1);
+  return 2 * (from + (to - from) * u * u * (3 - 2 * u)) - 1;
+}
+
 /** `drift` is in seconds, for the little movements. */
 export function foodBits(meal: MealId, moment: Moment, drift: number): FoodBit[] {
   const bits: FoodBit[] = [];
@@ -23,7 +33,7 @@ export function foodBits(meal: MealId, moment: Moment, drift: number): FoodBit[]
   const soft = whole ? color.starch : color.milled;
   const inStomach = 110 * Math.min(1, moment.stomach / 500);
   for (let n = 0; n < Math.ceil(inStomach); n++) {
-    const u = 0.2 + 0.68 * scatter(5, n) + 0.09 * Math.sin(2.2 * drift + 6.3 * scatter(8, n));
+    const u = 0.2 + 0.68 * scatter(5, n) + 0.04 * wander(8, n, 0.6 * drift);
     bits.push({ along: STOMACH + (DUO - STOMACH) * u, aside: reach(n + 20, 0.7), size: (whole ? 4.2 : 2.4) * Math.min(1, inStomach - n), color: whole && !(n % 3) ? color.husk : soft });
   }
   for (const p of moment.portions) {
@@ -37,8 +47,7 @@ export function foodBits(meal: MealId, moment: Moment, drift: number): FoodBit[]
     for (let i = 0; i < Math.ceil(count); i++) {
       const fade = Math.min(1, count - i);
       const n = p.id * 7 + i;
-      // Each squeeze pushes it on a little, and it slides back.
-      const along = alongOf(p.x) + 16 * (scatter(4, n) - 0.5) + 9 * Math.sin(4 * drift - alongOf(p.x) / 22 + scatter(8, n));
+      const along = alongOf(p.x) + 16 * (scatter(4, n) - 0.5) + 5 * wander(8, n, 0.6 * drift);
       const fibre = 1 + 1.1 * p.fibre;
       if (i < 3) bits.push({ along, aside: reach(n + 200, 0.55), size: fade * (food * (0.9 + 3 * Math.sqrt(i ? inside : loose)) + (1 - food) * fibre), color: i || food < 0.5 ? color.husk : soft });
       else bits.push({ along, aside: reach(n + 500, 0.6), size: fade * fibre, color: color.husk });
