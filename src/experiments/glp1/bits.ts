@@ -71,3 +71,6 @@ export function awake(moment: Moment, x: number) {
  * are. So the few at the top glow faintly, and the many low down brightly.
  */
 export const glowAt = (moment: Moment, x: number) => Math.min(1, 1.5 * awake(moment, x) * lCells(Math.min(x, LENGTH)) ** 0.9);
+
+/** How far microbes have taken a piece's cell wall apart, from 0 to 1. Only those in the colon do. */
+export const wallBroken = (p: { fibre: number }) => Math.min(1, Math.max(0, (1 - p.fibre) / 0.55));

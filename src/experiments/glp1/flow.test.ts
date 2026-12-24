@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { glowAt } from './bits';
+import { glowAt, wallBroken } from './bits';
 import { momentAt } from './flow';
 import { MINUTES, simulate, type Moment } from './sim';
 
@@ -20,5 +20,14 @@ describe('the glow of the wall', () => {
     const at = (x: number): Moment => ({ ...run[0], portions: [{ id: 0, x, free: 20, locked: 0, fibre: 1, share: 1 }] });
     expect(glowAt(at(0.5), 0.5)).toBeLessThan(0.45);
     expect(glowAt(at(5), 5)).toBeGreaterThan(0.9);
+  });
+});
+
+describe('a cell wall', () => {
+  test('stays closed in the small intestine and comes apart in the large one', () => {
+    const portion = (minute: number) => run[minute].portions.find((p) => p.id === 10)!;
+    expect(portion(240).x).toBeLessThan(6);
+    expect(wallBroken(portion(240))).toBe(0);
+    expect(wallBroken(portion(480))).toBeGreaterThan(0.6);
   });
 });
