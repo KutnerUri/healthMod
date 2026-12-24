@@ -110,7 +110,9 @@ export async function start() {
     scene = NAMES.findLast((name) => now >= starts[name]) ?? 'ozempic';
     local = now - starts[scene];
     u = clamp(local / lengths[scene]);
-    viewer.show(state, { shot: shot() });
+    // Once the drawing has taken over, the body is not drawn any more.
+    const covered = (scene === 'bread' || (scene === 'digestion' && u > 0.2)) && note.project(540, 960);
+    if (!covered) viewer.show(state, { shot: shot() });
 
     pen.setTransform(2, 0, 0, 2, 0, 0);
     pen.clearRect(0, 0, 540, 960);
@@ -139,7 +141,7 @@ export async function start() {
       squeeze += step * 5 * current.stomachSpeed;
       // After the eight hours, the fermenting gets a good stretch of its own. It is still going at the end.
       const after = 0.65 * clamp((u - 0.65) / 0.33);
-      drawFlat(top, { ...frameOf, at, momentOf: () => current, after: () => after, only: 'whole' });
+      drawFlat(top, { ...frameOf, at, momentOf: () => current, after: () => after, only: 'whole', meter: true });
       body.style.opacity = String(1 - flatness(at));
       return;
     }
@@ -149,8 +151,8 @@ export async function start() {
     body.style.opacity = '0';
     const momentOf = (id: MealId) => (id === 'whole' ? momentAt(runs.whole, 480) : bread);
     drawFlat(top, {
-      ...frameOf, at: 1, momentOf, bread: true, join: ease(local / 2.5), titles: { whole: 'חומוס', milled: 'לחם לבן' },
-      after: (id) => (id === 'whole' ? 0.65 + 0.35 * clamp(u / 0.9) : 0.45 * clamp((u - 0.82) / 0.16)),
+      ...frameOf, at: 1, momentOf, bread: true, meter: true, join: ease(local / 2.5), titles: { whole: 'חומוס', milled: 'לחם לבן' },
+      after: (id) => (id === 'whole' ? 0.65 + 0.04 * clamp(u / 0.9) : 0.45 * clamp((u - 0.82) / 0.16)),
     });
   }
 

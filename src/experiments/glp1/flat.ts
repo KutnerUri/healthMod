@@ -5,7 +5,7 @@
  */
 import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3, type Camera } from 'three';
 import { GUT_START, gutAt, scatter, type Layer } from '../../torso';
-import { alongOf, awake, glowAt, wallBroken, wander } from './bits';
+import { COLON_PACE, alongOf, awake, glowAt, wallBroken, wander } from './bits';
 import type { Palette } from './colors';
 import { fermenting, later, stooling } from './later';
 import { ENERGY, LENGTH, DUODENUM, MEALS, lCells, type MealId, type Moment } from './sim';
@@ -16,7 +16,7 @@ const [, STOMACH, DUO, SMALL, COLON, END] = GUT_START;
 function metersAt(along: number) {
   if (along < SMALL) return DUODENUM * Math.max(0, (along - DUO) / (SMALL - DUO));
   if (along < COLON) return DUODENUM + (LENGTH - DUODENUM) * ((along - SMALL) / (COLON - SMALL));
-  return LENGTH + (along - COLON) / 90;
+  return LENGTH + (along - COLON) / COLON_PACE;
 }
 
 /** An unseen speck in the scene that notes how the camera looks, so that the drawing lines up with the body. */
@@ -362,6 +362,8 @@ export interface FlatFrame {
    * background.
    */
   join?: number;
+  /** Draws a large GLP-1 bar under each gut, for the film. */
+  meter?: boolean;
   /** The most GLP-1 either meal reaches, which fills a bar. */
   peak: number;
   colors: Palette;
@@ -374,7 +376,7 @@ export interface FlatFrame {
   squeeze?: number;
 }
 
-export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, after, peak, colors, drift, only, bread, squeeze, titles, join }: FlatFrame) {
+export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, after, peak, colors, drift, only, bread, squeeze, titles, join, meter }: FlatFrame) {
   const ratio = devicePixelRatio, width = canvas.clientWidth, height = canvas.clientHeight;
   if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
   if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
@@ -394,7 +396,7 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
   /** Pixels for one unit of line and cell, from how big the body is on screen. */
   const unit = (right - left) / 230;
   const split = ease((at - 0.6) / 0.4);
-  const names = only ? 0 : 26 * (join ?? 1), bars = only || titles ? 0 : 34;
+  const names = only ? 0 : 26 * (join ?? 1), bars = meter ? 56 : only || titles ? 0 : 34;
   const half = only ? width : mix2(width, Math.min(width, 620) / 2, join ?? 1);
   const scale = Math.min((half - 8) / (right - left), (bottom - top - names - bars) / (low - high));
   const tall = (low - high) * scale;
@@ -415,24 +417,28 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     pen.scale(s, s);
     gut(pen, sections, meal, moment, after(meal), colors, drift, unit, bread && (meal === 'milled' || !!only));
     pen.restore();
-    if (only) return;
+    if (only && !meter) return;
 
-    pen.globalAlpha = split;
+    pen.globalAlpha = only ? show : split;
     pen.fillStyle = colors.ink;
     pen.textAlign = 'center';
     pen.font = '600 15px system-ui, sans-serif';
     pen.globalAlpha = split * (join ?? 1);
-    pen.fillText(titles?.[meal] ?? MEALS[meal].name, centre, y - 10);
-    if (titles) return;
+    if (!only) pen.fillText(titles?.[meal] ?? MEALS[meal].name, centre, y - 10);
+    if (titles && !meter) return;
     // How much GLP-1 is about, against the most that either meal reaches.
-    const long = half - 36, x = centre - long / 2;
-    pen.font = '11px system-ui, sans-serif';
-    pen.fillText('GLP-1', centre, y + tall + 28);
-    pen.globalAlpha = 0.15 * split;
-    pen.fillRect(x, y + tall + 8, long, 8);
-    pen.globalAlpha = split;
+    const long = Math.min(half - 36, 300), x = centre - long / 2, thick = meter ? 16 : 8, full = pen.globalAlpha;
+    const stage = after(meal);
+    const level = Math.min(1, ((1 - stooling(stage)) * later(moment, fermenting(stage)).glp1) / peak);
+    pen.font = meter ? '600 20px system-ui, sans-serif' : '11px system-ui, sans-serif';
+    pen.textAlign = 'center';
+    pen.fillStyle = colors.ink;
+    pen.fillText('GLP-1', centre, y + tall + thick + (meter ? 32 : 20));
+    pen.globalAlpha = 0.15 * full;
+    pen.fillRect(x, y + tall + 8, long, thick);
+    pen.globalAlpha = full;
     pen.fillStyle = colors.awake;
-    pen.fillRect(x, y + tall + 8, long * Math.min(1, ((1 - stooling(after(meal))) * later(moment, fermenting(after(meal))).glp1) / peak), 8);
+    pen.fillRect(x, y + tall + 8, long * level, thick);
   });
   pen.globalAlpha = 1;
 }

@@ -19,12 +19,12 @@ export function later(moment: Moment, u: number): Moment {
   return {
     ...moment,
     stomach: 0,
-    glp1: moment.glp1 * (1 - 0.6 * u),
+    glp1: moment.glp1 * (1 - 0.4 * u),
     portions: moment.portions.map((p) => {
       // Whatever had not arrived does so first. Then it all creeps on, what left the stomach first in front.
-      const place = LENGTH + 0.2 + 3.4 * (1 - p.id / last);
+      const place = LENGTH + 0.1 + 1.3 * (1 - p.id / last);
       const arrived = p.x + Math.max(0, place - p.x) * clamp(3 * u);
-      return { ...p, x: arrived + 0.8 * u, free: p.free * (1 - u), locked: p.locked * (1 - u), fibre: p.fibre * (1 - 0.75 * u) };
+      return { ...p, x: arrived + 0.4 * u, free: p.free * (1 - u), locked: p.locked * (1 - u), fibre: p.fibre * (1 - 0.75 * u) };
     }),
   };
 }

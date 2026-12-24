@@ -5,12 +5,15 @@ import { DUODENUM, LENGTH, LOWER, lCells, type MealId, type Moment } from './sim
 
 const [, STOMACH, DUO, SMALL, COLON, END] = GUT_START;
 
+/** Drawn mm for each meter gone past the small intestine, so that nothing seems to brake where the two meet. */
+export const COLON_PACE = 250;
+
 /** The small intestine is drawn about ten times too short, so real meters are squeezed to fit. */
 export function alongOf(x: number) {
   if (x <= DUODENUM) return DUO + (SMALL - DUO) * (x / DUODENUM);
   if (x <= LENGTH) return SMALL + (COLON - SMALL) * ((x - DUODENUM) / (LENGTH - DUODENUM));
   // What is in the colon creeps on, and in these hours does not get far.
-  return COLON + Math.min(0.5 * (END - COLON), (x - LENGTH) * 90);
+  return COLON + Math.min(0.6 * (END - COLON), (x - LENGTH) * COLON_PACE);
 }
 
 const reach = (n: number, much: number): Vec3 => { const [x, y, z] = scatterBall(n); return [x * much, y * much, z * much]; };

@@ -29,6 +29,11 @@ describe('two meals of the same chickpeas', () => {
     const minutes = (from: number, to: number) => whole.filter((m) => m.portions.some((p) => p.id === 0 && p.x > from && p.x <= to)).length;
     expect(minutes(5.5, 6)).toBeGreaterThan(2 * minutes(4.5, 5));
   });
+  test('nothing passes the valve until it opens, and then a batch does', () => {
+    const through = (t: number) => whole[t].portions.filter((p) => p.x > 6).length;
+    expect(through(359)).toBe(0);
+    expect(through(385)).toBeGreaterThan(20);
+  });
   test('milled floods the blood faster', () => {
     expect(Math.max(...milled.map((m) => m.uptake))).toBeGreaterThan(Math.max(...whole.map((m) => m.uptake)));
     expect(milled[30].uptake).toBeGreaterThan(1.5 * whole[30].uptake);

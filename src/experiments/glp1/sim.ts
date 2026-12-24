@@ -54,6 +54,12 @@ export interface Moment {
 const speedAt = (x: number) => (x > LENGTH - WAITS_IN && x <= LENGTH ? 0.005 : 0.035 - 0.022 * Math.min(1, x / LENGTH));
 /** The last stretch, where contents wait at the valve before they pass into the large intestine. */
 const WAITS_IN = 0.5;
+/**
+ * The valve lets through what has gathered in batches: first this long after the meal, then this often, for this
+ * long. The times are an illustration.
+ */
+const OPENS = 360, EVERY = 90, OPEN = 15;
+const valveOpen = (t: number) => t >= OPENS && (t - OPENS) % EVERY < OPEN;
 /** How strongly L cells answer to what is taken up at `x`. Few at the top, many at the bottom. */
 export const lCells = (x: number) => 0.2 + 0.8 * Math.min(1, x / LENGTH) ** 2;
 
@@ -79,7 +85,10 @@ export function simulate(meal: MealId): Moment[] {
 
     let uptake = 0, upper = 0, lower = 0;
     portions = portions.map((p) => {
-      const x = p.x + speedAt(p.x);
+      let x = p.x + speedAt(p.x);
+      // Shut, the valve holds what arrives, one behind the other. Open, it all goes through briskly.
+      const place = LENGTH - 0.02 - 0.45 * (((p.id * 7) % 20) / 20);
+      if (p.x <= LENGTH) x = valveOpen(t) && p.x > LENGTH - WAITS_IN ? p.x + 0.05 : Math.min(x, Math.max(p.x, place));
       const released = p.locked * RELEASE;
       let free = p.free + released;
       // The colon takes up no food energy here: its microbes ferment what arrives, slowly.

@@ -50,6 +50,8 @@ export async function start() {
     view: flat ? 'whole' : view, cut: 0, skin: 0.3, names, hidden,
     selected: picked ? [picked] : GUT_PARTS, clear: [...GUT_PARTS, ...AROUND],
     motions: ['digestion'], layers: ['note', 'glow', 'food'],
+    // Behind the drawing the body would be drawn for nothing.
+    paused: change === 1,
     // The body keeps moving while the clock stands still.
     gutSpeed: { stomach: shownSpeed },
   });
@@ -86,6 +88,7 @@ export async function start() {
     // A hidden tab stops the frames. Do not jump ahead on the way back.
     const seconds = Math.min(0.1, (now - last) / 1000);
     last = now;
+    const was = change;
     change = calm.matches ? Number(flat) : Math.min(1, Math.max(0, change + (flat ? seconds : -seconds) / 4));
     if (glide) {
       glide.done = Math.min(1, glide.done + seconds / 1.5);
@@ -105,6 +108,7 @@ export async function start() {
       // The layers follow the clock by themselves. The rest only needs a new picture when it changes.
       if (calm.matches || before !== shownSpeed || !playing) draw();
     }
+    if ((was === 1) !== (change === 1)) draw();
     paintFlat();
     requestAnimationFrame(tick);
   }
