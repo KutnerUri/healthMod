@@ -30,7 +30,7 @@ function points(count: number, size: number, texture: CanvasTexture, adds: boole
   return cloud;
 }
 
-export function lCellLayer(moment: () => Moment, seconds: () => number): Layer {
+export function lCellLayer(moment: () => Moment, seconds: () => number, fade: () => number): Layer {
   // Places along the gut, kept or not by how many L cells live there.
   const cells = Array.from({ length: 850 }, (_, n) => ({ x: LENGTH * scatter(31, n), n }))
     .filter(({ x, n }) => scatter(32, n) < lCells(x))
@@ -51,7 +51,9 @@ export function lCellLayer(moment: () => Moment, seconds: () => number): Layer {
     id: 'lcells',
     object,
     moving: true,
-    update({ shown }) {
+    update(frame) {
+      const shown = frame.shown * fade();
+      object.visible = shown > 0.01;
       const now = moment(), t = seconds();
       const set = (cloud: Points, i: number, at: number[], [r, g, b]: number[], clear: number) => {
         cloud.geometry.attributes.position.setXYZ(i, at[0], at[1], at[2]);

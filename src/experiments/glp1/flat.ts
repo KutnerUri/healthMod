@@ -357,8 +357,11 @@ export interface FlatFrame {
   after: (meal: MealId) => number;
   /** Titles to draw in place of the meals' names, without the bars. */
   titles?: Record<MealId, string>;
-  /** A meal that carries on in the background, drawn faintly. */
-  dim?: MealId;
+  /**
+   * From 0, the whole meal alone and large, to 1, both side by side with the whole one faint, carrying on in the
+   * background.
+   */
+  join?: number;
   /** The most GLP-1 either meal reaches, which fills a bar. */
   peak: number;
   colors: Palette;
@@ -371,7 +374,7 @@ export interface FlatFrame {
   squeeze?: number;
 }
 
-export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, after, peak, colors, drift, only, bread, squeeze, titles, dim }: FlatFrame) {
+export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, after, peak, colors, drift, only, bread, squeeze, titles, join }: FlatFrame) {
   const ratio = devicePixelRatio, width = canvas.clientWidth, height = canvas.clientHeight;
   if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
   if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
@@ -391,17 +394,18 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
   /** Pixels for one unit of line and cell, from how big the body is on screen. */
   const unit = (right - left) / 230;
   const split = ease((at - 0.6) / 0.4);
-  const names = only ? 0 : 26, bars = only || titles ? 0 : 34;
-  const half = only ? width : Math.min(width, 620) / 2;
+  const names = only ? 0 : 26 * (join ?? 1), bars = only || titles ? 0 : 34;
+  const half = only ? width : mix2(width, Math.min(width, 620) / 2, join ?? 1);
   const scale = Math.min((half - 8) / (right - left), (bottom - top - names - bars) / (low - high));
   const tall = (low - high) * scale;
   const y = top + names + Math.max(0, (bottom - top - names - bars - tall) / 2);
 
   (only ? [only] : (['whole', 'milled'] as const)).forEach((meal, i) => {
-    const shows = (i ? split : show) * (meal === dim ? 0.4 : 1);
+    const shows = join === undefined ? (i ? split : show) : i ? join : 1 - 0.6 * join;
     if (!shows) return;
     // Both start where the body's gut is, and move apart to their own halves.
-    const centre = only ? width / 2 : width / 2 + (i ? half : -half) / 2;
+    const apart = Math.min(width, 620) / 4;
+    const centre = only ? width / 2 : join === undefined ? width / 2 + (i ? half : -half) / 2 : i ? width / 2 + apart * (3 - 2 * join) : width / 2 - apart * join;
     const s = 1 + (scale - 1) * split;
     const dx = (centre - ((left + right) / 2) * scale) * split, dy = (y - high * scale) * split;
     const moment = momentOf(meal);
@@ -417,6 +421,7 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     pen.fillStyle = colors.ink;
     pen.textAlign = 'center';
     pen.font = '600 15px system-ui, sans-serif';
+    pen.globalAlpha = split * (join ?? 1);
     pen.fillText(titles?.[meal] ?? MEALS[meal].name, centre, y - 10);
     if (titles) return;
     // How much GLP-1 is about, against the most that either meal reaches.

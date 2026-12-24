@@ -1,8 +1,8 @@
 /**
- * Renders the reel's clips to MP4, 1080 by 1920, with Chrome and ffmpeg. The dev server has to be running.
+ * Renders the reel's film to MP4, 1080 by 1920, with Chrome and ffmpeg. The dev server has to be running.
  *
- *   bun src/experiments/glp1/scripts/render-reel.ts                 all scenes at their rough lengths
- *   bun src/experiments/glp1/scripts/render-reel.ts lcells=38.5     one scene, at the length of the voice
+ *   bun src/experiments/glp1/scripts/render-reel.ts                          at the rough lengths
+ *   bun src/experiments/glp1/scripts/render-reel.ts lcells=38.5 bread=18     scenes at the lengths of the voice
  *
  * The page's clock is taken over, so that every frame is exact however long it takes to draw.
  */
@@ -26,9 +26,12 @@ const CLOCK = `{
 }`;
 
 async function main() {
-  const wanted = process.argv.slice(2).map((arg) => { const [scene, seconds] = arg.split('='); return { scene, seconds: Number(seconds) || 0 }; });
-  const clips = wanted.length ? wanted : SCENES.map((scene) => ({ scene, seconds: 0 }));
-  for (const { scene } of clips) if (!SCENES.includes(scene)) throw new Error(`Unknown scene ${scene}. There are: ${SCENES.join(', ')}`);
+  const lengths = new URLSearchParams();
+  for (const arg of process.argv.slice(2)) {
+    const [scene, seconds] = arg.split('=');
+    if (!SCENES.includes(scene) || !Number(seconds)) throw new Error(`Give lengths as scene=seconds. The scenes are: ${SCENES.join(', ')}`);
+    lengths.set(scene, seconds);
+  }
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, '.gitignore'), '*\n');
 
@@ -61,16 +64,16 @@ async function main() {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
 
-    for (const { scene, seconds } of clips) {
-      await send('Page.navigate', { url: `${SITE}/glp1-reel/?render&scene=${scene}${seconds ? `&seconds=${seconds}` : ''}` });
+    {
+      await send('Page.navigate', { url: `${SITE}/glp1-reel/?render&${lengths}` });
       let ready = false;
       for (let i = 0; !ready && i < 600; i++) {
         await Bun.sleep(100);
         ready = await evaluate('window.__step?.(16), !!window.reel');
       }
-      if (!ready) throw new Error(`${scene} did not load. Is the dev server running at ${SITE}?`);
+      if (!ready) throw new Error(`The page did not load. Is the dev server running at ${SITE}?`);
       const length: number = await evaluate('window.reel.seconds');
-      // `STILLS=0.2,0.9` saves those moments of each clip as pictures instead, to look at.
+      // `STILLS=0.2,0.9` saves those moments of the film as pictures instead, to look at.
       if (process.env.STILLS) {
         const shares = process.env.STILLS.split(',').map(Number);
         let at = 0;
@@ -78,12 +81,11 @@ async function main() {
         for (const share of shares) {
           while (at < share * length) await evaluate(`window.reel.frame(${(at += 0.1)}), window.__step(100)`);
           const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 90 });
-          writeFileSync(join(OUT, `${scene}-${share}.jpg`), Buffer.from(data, 'base64'));
+          writeFileSync(join(OUT, `film-${share}.jpg`), Buffer.from(data, 'base64'));
         }
-        console.log(`${scene}: ${shares.length} stills`);
-        continue;
-      }
-      const file = join(OUT, `${scene}.mp4`);
+        console.log(`${shares.length} stills`);
+      } else {
+      const file = join(OUT, 'film.mp4');
       const ffmpeg = Bun.spawn(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', file], { stdin: 'pipe' });
       // The first picture settles the camera before anything is kept.
       for (let i = 0; i < 3; i++) await evaluate('window.reel.frame(0), window.__step(16)');
@@ -95,8 +97,9 @@ async function main() {
         await ffmpeg.stdin.flush();
       }
       ffmpeg.stdin.end();
-      if (await ffmpeg.exited) throw new Error(`ffmpeg failed on ${scene}`);
-      console.log(`${file}  ${length} s`);
+      if (await ffmpeg.exited) throw new Error('ffmpeg failed');
+      console.log(`${file}  ${length} s, scenes start at ${JSON.stringify(await evaluate('window.reel.starts'))}`);
+      }
     }
     socket.close();
   } finally {
