@@ -1,5 +1,6 @@
 import { Explorer } from '../../explorer/explorer';
 import { Dots, PART_IDS, foodLayer, mountTorso, partOf, type PartId, type Shot, type ViewState } from '../../torso';
+import { momentAt } from './flow';
 import { foodBits, nutrientDots, signalDots } from './bits';
 import { SPOTS, glowLayer } from './glow';
 import { MEALS, MINUTES, simulate, type MealId, type Moment } from './sim';
@@ -36,7 +37,7 @@ export async function start() {
   let shownSpeed = 1;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const hidden = new Set(PART_IDS.filter((id) => !GUT_PARTS.includes(id) && !AROUND.includes(id)));
-  const moment = () => runs[meal][Math.floor(minute)];
+  const moment = () => momentAt(runs[meal], minute);
   const drift = () => (calm.matches ? 0 : performance.now() / 1000);
 
   const state = (): ViewState => ({
@@ -75,10 +76,17 @@ export async function start() {
     $('other-name').textContent = MEALS[other].name.toLowerCase();
   }
 
+  /** A jump in progress, so that the meal glides there instead of cutting. */
+  let glide: { from: number; to: number; done: number } | undefined;
   function seek(to: number) {
+    glide = undefined;
     minute = Math.min(MINUTES, Math.max(0, to));
     readout();
     draw();
+  }
+  function glideTo(to: number) {
+    if (calm.matches) return seek(to);
+    glide = { from: minute, to, done: 0 };
   }
 
   let last = performance.now();
@@ -86,7 +94,14 @@ export async function start() {
     // A hidden tab stops the frames. Do not jump ahead on the way back.
     const seconds = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (playing) {
+    if (glide) {
+      glide.done = Math.min(1, glide.done + seconds / 1.5);
+      const eased = glide.done * glide.done * (3 - 2 * glide.done);
+      minute = glide.from + (glide.to - glide.from) * eased;
+      if (glide.done === 1) glide = undefined;
+      readout();
+      draw();
+    } else if (playing) {
       const before = shownSpeed;
       minute = Math.min(MINUTES, minute + seconds * speed);
       if (minute === MINUTES) playing = false;
@@ -110,7 +125,7 @@ export async function start() {
       meal = guide;
       picked = undefined;
       if (changed) lines();
-      seek(GUIDES[guide][index].minute);
+      glideTo(GUIDES[guide][index].minute);
     },
     onView(next) { view = next; draw(true); },
     onPick(part) { picked = part; draw(); },
@@ -125,7 +140,7 @@ export async function start() {
     layers: [
       foodLayer(() => foodBits(meal, moment(), drift()), 1200),
       new Dots('uptake', () => nutrientDots(moment(), drift()), 600),
-      new Dots('signal', () => signalDots(moment(), SPOTS, drift()), 70),
+      new Dots('signal', () => signalDots(moment(), SPOTS, drift()), 160),
       glowLayer(moment, drift),
     ],
     insets() {
