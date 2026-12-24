@@ -49,27 +49,24 @@ export function cameraNote() {
 }
 
 /** `near` is how far to the front it is in the body. */
-/** `ex`, `ey` point from the middle to one edge. */
-interface Sample { along: number; x: number; y: number; r: number; near: number; ex: number; ey: number }
+interface Sample { along: number; x: number; y: number; r: number }
 type Section = readonly Sample[];
-const SECTIONS = [[DUO, SMALL], [COLON, END - 4], [SMALL, COLON], [STOMACH - 45, STOMACH], [STOMACH, DUO]] as const;
+/**
+ * In the order they are drawn. Unlike the body, the large intestine lies behind: here it is the small one that
+ * matters, and its lower loops, where most L cells are, come out on top.
+ */
+const SECTIONS = [[COLON, END - 4], [DUO, SMALL], [SMALL, COLON], [STOMACH - 45, STOMACH], [STOMACH, DUO]] as const;
 
 function trace(project: (x: number, y: number, z: number) => [number, number]): Section[] {
   return SECTIONS.map(([from, to]) => {
-    const steps = Math.ceil((to - from) / 6);
-    const middle = Array.from({ length: steps + 1 }, (_, i) => {
+    const steps = Math.ceil((to - from) / 4);
+    return Array.from({ length: steps + 1 }, (_, i) => {
       const along = from + ((to - from) * i) / steps;
       const [x, y, z, r] = gutAt(along);
       const at = project(x, y, z), side = project(x + r, y, z);
       // Slimmer than in the body, so that the loops of the small intestine stay apart.
       const slim = along > DUO && along < COLON ? 0.72 : 1;
-      return { along, x: at[0], y: at[1], near: z, r: slim * Math.hypot(side[0] - at[0], side[1] - at[1]) };
-    });
-    // Both edges lie square to the way the tube runs.
-    return middle.map((sample, i) => {
-      const a = middle[Math.max(0, i - 1)], b = middle[Math.min(middle.length - 1, i + 1)];
-      const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      return { ...sample, ex: (-(b.y - a.y) / long) * sample.r, ey: ((b.x - a.x) / long) * sample.r };
+      return { along, x: at[0], y: at[1], r: slim * Math.hypot(side[0] - at[0], side[1] - at[1]) };
     });
   });
 }
@@ -77,45 +74,17 @@ function trace(project: (x: number, y: number, z: number) => [number, number]): 
 function mix(a: string, b: string, u: number) {
   const read = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const [from, to] = [read(a), read(b)];
-  return `rgb(${from.map((v, i) => Math.round(v + (to[i] - v) * u)).join(' ')})`;
+  return `#${from.map((v, i) => Math.round(v + (to[i] - v) * u).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** Fills a short piece of tube, and draws its two edges. Neighbors share their ends, so no seam shows. */
-function draw(pen: CanvasRenderingContext2D, piece: Section, fill: string, edge: string, weight: number, halo: string | undefined, spread: number) {
-  const side = (sign: 1 | -1) => {
-    pen.beginPath();
-    for (const s of piece) pen.lineTo(s.x + sign * s.ex, s.y + sign * s.ey);
-  };
+function stroke(pen: CanvasRenderingContext2D, piece: Section, width: number, color: string, cap: CanvasLineCap) {
+  pen.beginPath();
+  for (const s of piece) pen.lineTo(s.x, s.y);
+  pen.lineCap = cap;
   pen.lineJoin = 'round';
-  pen.lineCap = 'butt';
-  if (halo) {
-    pen.lineWidth = weight + spread;
-    pen.strokeStyle = halo;
-    for (const sign of [1, -1] as const) { side(sign); pen.stroke(); }
-  }
-  side(1);
-  for (let i = piece.length - 1; i >= 0; i--) pen.lineTo(piece[i].x - piece[i].ex, piece[i].y - piece[i].ey);
-  pen.closePath();
-  pen.fillStyle = pen.strokeStyle = fill;
-  pen.fill();
-  pen.lineWidth = 0.7;
+  pen.lineWidth = width;
+  pen.strokeStyle = color;
   pen.stroke();
-  pen.lineCap = 'round';
-  pen.lineWidth = weight;
-  pen.strokeStyle = edge;
-  for (const sign of [1, -1] as const) { side(sign); pen.stroke(); }
-}
-
-/** The tubes cut into short pieces, from the back of the body to the front, so that one loop passes over another. */
-function pieces(sections: readonly Section[]) {
-  const all: { body: Section; near: number }[] = [];
-  for (const section of sections) {
-    for (let i = 0; i + 1 < section.length; i += 3) {
-      const body = section.slice(i, i + 4);
-      all.push({ body, near: body.reduce((sum, s) => sum + s.near, 0) / body.length });
-    }
-  }
-  return all.sort((a, b) => a.near - b.near);
 }
 
 /** One piece of chickpea: a walled cell full of starch, or, milled, a scrap of wall and loose grains. */
@@ -152,46 +121,74 @@ function plantCell(pen: CanvasRenderingContext2D, x: number, y: number, size: nu
 function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, colors: Palette, drift: number, unit: number) {
   const lit = (s: Sample) => {
     if (s.along < DUO) return 0;
-    // A slow wave runs along the lit wall.
-    return glowAt(moment, metersAt(s.along)) * (0.86 + 0.14 * Math.sin(3 * drift - s.along / 30));
+    // Steepened, so that the few L cells high up show far less than the many low down. A slow wave runs along.
+    return glowAt(moment, metersAt(s.along)) ** 1.5 * (0.88 + 0.12 * Math.sin(3 * drift - s.along / 30));
   };
-  /** The wall at rest is faintly gold where the L cells live, more so toward the end. */
-  const resting = (s: Sample) => (s.along < DUO ? 0 : 0.3 * lCells(Math.min(LENGTH, metersAt(s.along))) ** 2);
-  for (const { body } of pieces(sections)) {
-    const middle = body[Math.floor(body.length / 2)];
-    const on = lit(middle);
-    draw(pen, body, colors.inside, mix(colors.wall, colors.awake, Math.max(on, resting(middle))), 2.2 * unit,
-      on > 0.08 ? mix(colors.paper, colors.awake, 0.45 * on) : undefined, 6 * unit);
-  }
-  // Round off where the food pipe starts and the gut ends.
-  for (const end of [sections[3][0], sections[1][sections[1].length - 1]]) {
-    pen.beginPath();
-    pen.arc(end.x, end.y, end.r, 0, 2 * Math.PI);
-    pen.fillStyle = colors.inside;
-    pen.fill();
-  }
 
-  const put = (along: number, across: number, down: number) => {
-    const all = sections.find((s) => along >= s[0].along && along <= s[s.length - 1].along) ?? sections[0];
-    const i = Math.max(1, all.findIndex((s) => s.along >= along));
-    const [a, b] = [all[i - 1], all[i]], u = (along - a.along) / (b.along - a.along || 1);
-    const r = a.r + (b.r - a.r) * u;
-    return [a.x + (b.x - a.x) * u + across * r, a.y + (b.y - a.y) * u + down * r] as const;
-  };
+  /** The food, each piece with where along the gut it is, so that what passes over that stretch hides it. */
+  const food: { along: number; show(x: number, y: number, r: number): void }[] = [];
   const inStomach = 30 * Math.min(1, moment.stomach / ENERGY);
   for (let n = 0; n < Math.ceil(inStomach); n++) {
     const sway = Math.sin(1.7 * drift + 6 * scatter(8, n));
-    const [x, y] = put(STOMACH + (DUO - STOMACH) * (0.2 + 0.68 * scatter(5, n)), 1.2 * (scatter(6, n) - 0.5) + 0.08 * sway, 1.2 * (scatter(7, n) - 0.5));
-    plantCell(pen, x, y, 9 * unit * Math.min(1, inStomach - n), 6 * scatter(9, n) + 0.2 * sway, 1, meal, colors);
+    food.push({
+      along: STOMACH + (DUO - STOMACH) * (0.2 + 0.68 * scatter(5, n)),
+      show: (x, y, r) => plantCell(pen, x + (1.2 * (scatter(6, n) - 0.5) + 0.08 * sway) * r, y + 1.2 * (scatter(7, n) - 0.5) * r,
+        9 * unit * Math.min(1, inStomach - n), 6 * scatter(9, n) + 0.2 * sway, 1, meal, colors),
+    });
   }
   for (const p of moment.portions) {
     const energy = p.free + p.locked, full = p.share * 9.6 || 1;
     const inside = meal === 'whole' ? Math.min(1, p.locked / (0.8 * full)) : Math.min(1, energy / full);
     // An emptied husk stays. Milled food that is taken up is gone, apart from a little fibre.
     const size = (meal === 'whole' ? 9 : 5 + 5 * inside) * unit * Math.min(1, p.share);
-    const [x, y] = put(Math.min(END - 8, alongOf(p.x)) + 5 * Math.sin(4 * drift + p.id), 0.45 * (scatter(3, p.id) - 0.5), 0.45 * (scatter(4, p.id) - 0.5));
-    plantCell(pen, x, y, size, p.id + 0.6 * drift, inside, meal, colors);
+    food.push({
+      along: Math.min(END - 8, alongOf(p.x)) + 5 * Math.sin(4 * drift + p.id),
+      show: (x, y, r) => plantCell(pen, x + 0.45 * (scatter(3, p.id) - 0.5) * r, y + 0.45 * (scatter(4, p.id) - 0.5) * r,
+        size, p.id + 0.6 * drift, inside, meal, colors),
+    });
   }
+
+  sections.forEach((section, which) => {
+    const [from, to] = SECTIONS[which];
+    const quiet = from === COLON;
+    const here = food.filter((f) => f.along >= from && f.along < to).sort((a, b) => a.along - b.along);
+    let next = 0;
+    /** Shows the food up to this far along. */
+    const feed = (upTo: number) => {
+      for (; next < here.length && here[next].along <= upTo; next++) {
+        const { along, show } = here[next];
+        const s = section.reduce((a, b) => (Math.abs(b.along - along) < Math.abs(a.along - along) ? b : a));
+        show(s.x, s.y, s.r);
+      }
+    };
+    /** Only the small intestine passes over itself. The rest gets all its edges first, so that they stay smooth. */
+    const loops = from >= DUO && from < COLON;
+    const edges: (() => void)[] = [], fills: (() => void)[] = [];
+    // Short pieces one after the other, so that a later loop passes over an earlier one.
+    for (let i = 0; i + 1 < section.length; i += 2) {
+      const piece = section.slice(i, i + 3);
+      const middle = piece[1] ?? piece[0];
+      const on = lit(middle);
+      /** The wall at rest is faintly gold where the L cells live, more so toward the end. */
+      const resting = middle.along < DUO ? 0 : 0.2 * lCells(Math.min(LENGTH, metersAt(middle.along))) ** 2;
+      const rest = quiet ? mix(colors.paper, colors.wall, 0.6) : colors.wall;
+      const edge = (1.8 + 3.4 * on) * unit;
+      const inner = Math.max(1, 2 * middle.r - 2 * unit);
+      const outline = () => stroke(pen, section.slice(Math.max(0, i - 1), i + 3), inner + 2 * edge, mix(rest, colors.awake, Math.max(on, resting)), loops ? 'butt' : 'round');
+      const fill = () => stroke(pen, section.slice(Math.max(0, i - 3), i + 3), inner, mix(colors.inside, colors.awake, 0.24 * on), 'round');
+      if (!loops) {
+        edges.push(outline);
+        fills.push(fill);
+        continue;
+      }
+      outline();
+      fill();
+      // Food waits until the pieces next to it are down, so that they do not cut into it.
+      if (i >= 8) feed(section[i - 8].along);
+    }
+    for (const draw of [...edges, ...fills]) draw();
+    feed(to);
+  });
 }
 
 const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
