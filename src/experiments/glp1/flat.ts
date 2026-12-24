@@ -7,6 +7,7 @@ import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMateria
 import { GUT_START, gutAt, scatter, type Layer } from '../../torso';
 import { alongOf, glowAt, wander } from './bits';
 import type { Palette } from './colors';
+import { FOLLOWED, drawCell, followed } from './follow';
 import { ENERGY, LENGTH, DUODENUM, MEALS, lCells, type MealId, type Moment } from './sim';
 
 const [, STOMACH, DUO, SMALL, COLON, END] = GUT_START;
@@ -118,7 +119,7 @@ function plantCell(pen: CanvasRenderingContext2D, x: number, y: number, size: nu
   pen.restore();
 }
 
-function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, colors: Palette, drift: number, unit: number) {
+function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, colors: Palette, drift: number, unit: number): readonly [number, number] {
   const lit = (s: Sample) => {
     if (s.along < DUO) return 0;
     // Steepened, so that the few L cells high up show far less than the many low down. A slow wave runs along.
@@ -127,6 +128,9 @@ function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, m
 
   /** The food, each piece with where along the gut it is, so that what passes over that stretch hides it. */
   const food: { along: number; show(x: number, y: number, r: number): void }[] = [];
+  // Until it has left, it is somewhere in the middle of the stomach.
+  const stomach = sections.flat().find((s) => s.along >= STOMACH + 0.55 * (DUO - STOMACH) && s.along < DUO - 1)!;
+  let marked: readonly [number, number] = [stomach.x, stomach.y];
   const inStomach = 30 * Math.min(1, moment.stomach / ENERGY);
   for (let n = 0; n < Math.ceil(inStomach); n++) {
     food.push({
@@ -143,9 +147,14 @@ function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, m
     const size = (meal === 'whole' ? 9 : 5 + 5 * inside) * unit * Math.min(1, p.share);
     food.push({
       along: Math.min(END - 8, alongOf(p.x)),
-      show: (x, y, r) => plantCell(pen, x + (0.45 * (scatter(3, p.id) - 0.5) + 0.22 * wander(11, p.id, 0.7 * drift)) * r,
-        y + (0.45 * (scatter(4, p.id) - 0.5) + 0.22 * wander(12, p.id, 0.7 * drift)) * r,
-        size, p.id + 0.6 * wander(13, p.id, 0.4 * drift), inside, meal, colors),
+      show: (x, y, r) => {
+        const at = [x + (0.45 * (scatter(3, p.id) - 0.5) + 0.22 * wander(11, p.id, 0.7 * drift)) * r,
+          y + (0.45 * (scatter(4, p.id) - 0.5) + 0.22 * wander(12, p.id, 0.7 * drift)) * r] as const;
+        // It sets out from the stomach without a hop.
+        const out = Math.min(1, p.x / 0.2);
+        if (p.id === FOLLOWED) marked = [stomach.x + (at[0] - stomach.x) * out, stomach.y + (at[1] - stomach.y) * out];
+        plantCell(pen, ...at, size, p.id + 0.6 * wander(13, p.id, 0.4 * drift), inside, meal, colors);
+      },
     });
   }
 
@@ -192,6 +201,7 @@ function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, m
     for (const draw of [...edges, ...fills]) draw();
     feed(to);
   });
+  return marked;
 }
 
 const ease = (u: number) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 - 2 * c); };
@@ -225,11 +235,11 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
   /** Pixels for one unit of line and cell, from how big the body is on screen. */
   const unit = (right - left) / 230;
   const split = ease((at - 0.6) / 0.4);
-  const names = 26, bars = 34;
+  const names = 26, bars = 34, below = 46;
   const half = Math.min(width, 620) / 2;
-  const scale = Math.min((half - 8) / (right - left), (bottom - top - names - bars) / (low - high));
+  const scale = Math.min((half - 8) / (right - left), (bottom - top - names - bars - below) / (low - high));
   const tall = (low - high) * scale;
-  const y = top + names + Math.max(0, (bottom - top - names - bars - tall) / 2);
+  const y = top + names + Math.max(0, (bottom - top - names - bars - below - tall) / 2);
 
   (['whole', 'milled'] as const).forEach((meal, i) => {
     const shows = meal === 'whole' ? show : split;
@@ -243,8 +253,34 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     pen.globalAlpha = shows;
     pen.translate(dx, dy);
     pen.scale(s, s);
-    gut(pen, sections, meal, moment, colors, drift, unit);
+    const marked = gut(pen, sections, meal, moment, colors, drift, unit);
     pen.restore();
+
+    // The followed cell, large, with a ring where it is.
+    const cell = followed(meal, moment);
+    const big = Math.min(36, 0.2 * half), cx = centre - half / 2 + big + 10, cy = y + tall + below - big - 8;
+    const mx = dx + marked[0] * s, my = dy + marked[1] * s;
+    const far = Math.hypot(mx - cx, my - cy) || 1, ring = 8;
+    pen.globalAlpha = split;
+    pen.strokeStyle = colors.ink;
+    pen.lineWidth = 1;
+    pen.beginPath();
+    pen.arc(mx, my, ring, 0, 2 * Math.PI);
+    pen.moveTo(mx + ((cx - mx) / far) * ring, my + ((cy - my) / far) * ring);
+    pen.lineTo(cx + ((mx - cx) / far) * (big + 6), cy + ((my - cy) / far) * (big + 6));
+    pen.stroke();
+    pen.beginPath();
+    pen.arc(cx, cy, big + 6, 0, 2 * Math.PI);
+    pen.fillStyle = colors.paper;
+    pen.fill();
+    pen.stroke();
+    drawCell(pen, cx, cy, big * 0.68, meal, cell, colors, drift);
+    pen.fillStyle = colors.ink;
+    pen.font = '11px system-ui, sans-serif';
+    pen.textAlign = 'right';
+    const [first, second] = cell.place === 'stomach' ? ['in the', 'stomach'] : ['in the ' + cell.place.split(' ')[0], 'intestine'];
+    pen.fillText(first, centre + half / 2 - 8, cy + big - 12);
+    pen.fillText(second, centre + half / 2 - 8, cy + big + 1);
 
     pen.globalAlpha = split;
     pen.fillStyle = colors.ink;
@@ -254,15 +290,15 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     // How full it feels: what the stomach still holds, and what GLP-1 adds.
     const stomach = moment.stomach / ENERGY, glp1 = 0.7 * moment.glp1, long = half - 36, x = centre - long / 2;
     pen.font = '11px system-ui, sans-serif';
-    pen.fillText('feeling full', centre, y + tall + 28);
+    pen.fillText('feeling full', centre, y + tall + below + 28);
     pen.globalAlpha = 0.15 * split;
-    pen.fillRect(x, y + tall + 8, long, 8);
+    pen.fillRect(x, y + tall + below + 8, long, 8);
     pen.globalAlpha = split;
     const filled = (long * moment.fullness) / (stomach + glp1 || 1);
     pen.fillStyle = colors.husk;
-    pen.fillRect(x, y + tall + 8, filled * stomach, 8);
+    pen.fillRect(x, y + tall + below + 8, filled * stomach, 8);
     pen.fillStyle = colors.awake;
-    pen.fillRect(x + filled * stomach, y + tall + 8, filled * glp1, 8);
+    pen.fillRect(x + filled * stomach, y + tall + below + 8, filled * glp1, 8);
   });
   pen.globalAlpha = 1;
 }
