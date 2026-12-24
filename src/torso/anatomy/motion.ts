@@ -66,7 +66,8 @@ const WAVES: readonly Wave[] = GUT.map(({ id, length }) => {
   // Waves in the stomach get stronger on their way down.
   if (id === 'stomach') return { apart: 105, width: 13, depth: 0.55, speed: 20, grows: [0.3, 0.85] };
   if (id === 'colon') return { apart: 170, width: 17, depth: 0.22, speed: 11, grows: [0, 0.03] };
-  return { apart: 95, width: 11, depth: 0.4, speed: 26, grows: [0, 0.03] };
+  // As many a minute as in the stomach, so each push there hands its food on to the next one here.
+  return { apart: 130, width: 12, depth: 0.42, speed: (130 / 105) * 20, grows: [0, 0.03] };
 });
 /** How fast each section moves, compared with normal. */
 export type GutSpeed = Partial<Record<(typeof GUT)[number]['id'], number>>;
@@ -74,13 +75,15 @@ export type GutSpeed = Partial<Record<(typeof GUT)[number]['id'], number>>;
 /** Where the squeezes are. Speeds can change at any time without a jump. */
 export class GutWaves {
   /** How many waves have started in each section. */
-  readonly phases = GUT.map(() => 0.4);
+  readonly phases = GUT.map(({ id }, i) => (id === 'smallIntestine' ? 0.4 - GUT[i - 1].length / WAVES[i].apart : 0.4));
   /** 0 is a gut at rest. */
   strength = 0;
 
   advance(seconds: number, speeds: GutSpeed = {}) {
     GUT.forEach(({ id }, i) => { this.phases[i] += (seconds * WAVES[i].speed * (speeds[id] ?? 1)) / WAVES[i].apart; });
   }
+  /** How many squeezes have passed a point `u` mm into section `i`. Goes up by one from each to the next. */
+  passed(i: number, u: number) { return this.phases[i] - u / WAVES[i].apart; }
   /** How much the gut is squeezed, `along` mm from its start: 0 is open, 1 would be closed. */
   squeezeAt(along: number) {
     for (let i = 0; i < GUT.length; i++) {

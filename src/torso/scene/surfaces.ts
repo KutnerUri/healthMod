@@ -15,6 +15,10 @@ export function buildSurface(id: SurfaceId): Surface {
   const { shape, cell = 2.4 } = partOf(id);
   const surface = surfaceNets((x, y, z) => distanceTo(id, x, y, z), grow(shape, 2 * cell).box, cell);
   if (bendOf(id) !== 'gut') return surface;
+  return withWays(id, surface);
+}
+/** Adds the way through the gut to a surface in it, so that it can be squeezed. */
+export function withWays(id: PartId, surface: Surface): Surface {
   const { positions } = surface;
   const ways = new Float32Array((positions.length / 3) * 4);
   for (let i = 0; i < positions.length / 3; i++) ways.set(wayAt(id, [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]]), 4 * i);

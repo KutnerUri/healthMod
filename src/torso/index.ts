@@ -16,6 +16,8 @@ export type { Vec3, Vec4 } from './anatomy/shape';
 export type { Layer, LayerFrame } from './layers/layer';
 export { Dots, scatter, scatterBall, type Dot } from './layers/dots';
 export { airLayer, bloodLayer, urineLayer } from './layers/flows';
+export { juiceLayer } from './layers/juices';
+export { mealLayer, type MealOptions } from './layers/meal';
 export { NUTRIENT, foodLayer, steadyMeal, type FoodBit } from './layers/food';
 export { StomachContents } from './layers/stomach-contents';
 export { AXES, axisOf, type Axis, type View } from './scene/cut';

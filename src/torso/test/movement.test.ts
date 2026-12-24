@@ -3,6 +3,7 @@ import { GUT, GUT_START, gutAt, wayAt } from '../anatomy/gut';
 import { DOME_DROP, GutWaves, beatAt, breathAt, breathShift } from '../anatomy/motion';
 import { body } from '../anatomy/torso';
 import { steadyMeal } from '../layers/food';
+import { fillAt, stomachAt } from '../layers/meal';
 import type { LayerFrame } from '../layers/layer';
 
 const each = (visit: (x: number, y: number, z: number) => void, step = 12) => {
@@ -71,4 +72,22 @@ test('a meal is always on the way through the gut, and moves without jumps', () 
   const far = a.filter((bit, i) => Math.abs(bit.along - b[i].along) > 4 && bit.size > 2.6 && b[i].size > 2.6);
   expect(far.length).toBeLessThan(2);
   expect(beatAt(1)).toBeLessThan(1);
+});
+test('food fills the gut without bursting it, and is in separate pieces at the end', () => {
+  const gut = new GutWaves();
+  gut.strength = 1;
+  const colon = GUT_START[4], end = GUT_START[GUT.length];
+  let least = 1, most = 0;
+  for (let i = 0; i < 1500; i++) {
+    gut.advance(1 / 20);
+    const { full, fresh } = stomachAt(gut);
+    expect(full).toBeGreaterThan(0.05); expect(full).toBeLessThanOrEqual(1); expect(fresh).toBeLessThanOrEqual(1);
+    least = Math.min(least, full); most = Math.max(most, full);
+    if (i % 50) continue;
+    for (let along = 0; along <= end; along += 5) { const fill = fillAt(along, gut); expect(fill).toBeGreaterThanOrEqual(0); expect(fill).toBeLessThan(1.1); }
+    let gaps = 0;
+    for (let along = colon + 480; along < end - 20; along += 3) gaps += Number(fillAt(along, gut) === 0);
+    expect(gaps).toBeGreaterThan(3);
+  }
+  expect(most - least).toBeGreaterThan(0.3);
 });

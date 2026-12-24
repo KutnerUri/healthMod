@@ -28,10 +28,12 @@ Everything is off until you ask for it, eases in and out, and stands still for p
 | `heartbeat` | The heart squeezes, and a push runs down the aorta. |
 | `digestion` | Rings squeeze their way along the food pipe, stomach and intestines. |
 
-These layers add small dots. They only show in whole views, so make what is around them see-through with `clear`.
+These layers show what flows through it. They only show in whole views, so make what is around them see-through with `clear`.
 
 | Layer | Its name in `layers` | Goes with |
 | --- | --- | --- |
+| `mealLayer()` | `meal` | `digestion` |
+| `juiceLayer()` | `juices` | `digestion` |
 | `foodLayer()` | `food` | `digestion` |
 | `airLayer()` | `air` | `breathing` |
 | `bloodLayer()` | `blood` | `heartbeat` |
@@ -41,6 +43,10 @@ These layers add small dots. They only show in whole views, so make what is arou
 distances are those of a body between two breaths. Distances are not drawn while it breathes.
 
 ### Your own meal
+
+`mealLayer` is one soft body from the throat to the end: mouthfuls, soup in the stomach, and poop that takes shape in the
+large intestine. By default there is always a next meal coming. `mealLayer({ stomach, fill })` takes how full the stomach is, and how
+wide the food is anywhere else, from a simulation. For separate dots, use `foodLayer`:
 
 `foodLayer(meal)` draws any list of `FoodBit`s. `meal` is called for every frame, so it can read the result of a simulation:
 

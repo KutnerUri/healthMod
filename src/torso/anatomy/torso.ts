@@ -182,6 +182,15 @@ export const STOMACH_PATH: readonly Vec4[] = [[21, 119, 24, 7.5], [33, 104, 24, 
 export const stomachRoom: Shape = grow(stomachBag, -3.5);
 /** From the stomach up. It passes in front of the aorta just above the diaphragm, and beside it higher up. */
 export const FOOD_PIPE: readonly Vec4[] = [[21, 119, 24, 7.5], [16, 134, 20, 7], [10, 152, 9, 7], [4, 172, -6, 6.5], [0, 198, -14, 6], [0, 220, -14, 6.5], [0, 250, -13, 7], [0, 320, -4, 7], [0, 380, 10, 7]];
+/** Where bile and pancreas juice come in, on the inner side of the duodenum. */
+const PAPILLA: Vec4 = [-44, -4, 39, 1.8];
+/** From the gallbladder and the liver, through the head of the pancreas, into the duodenum. */
+export const BILE_DUCTS: readonly (readonly Vec4[])[] = [
+  [[-34, 33, 50, 1.8], [-28, 27, 47, 1.8], [-27, 14, 42, 1.8], [-33, 3, 39, 1.8], PAPILLA],
+  [[-24, 66, 38, 1.8], [-25, 46, 42, 1.8], [-27, 26, 46, 1.8]],
+];
+/** Along the whole pancreas. */
+export const PANCREAS_DUCT: readonly Vec4[] = [[84, 62, 6, 1.4], [62, 52, 22, 1.6], [38, 40, 38, 1.8], [10, 30, 54, 1.8], [-14, 18, 54, 1.8], [-30, 2, 46, 1.8], PAPILLA];
 export const stomach: Shape = union(
   stomachBag,
   tube(FOOD_PIPE),
