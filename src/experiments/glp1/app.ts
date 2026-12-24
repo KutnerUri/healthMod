@@ -2,7 +2,7 @@ import { Explorer } from '../../explorer/explorer';
 import { PART_IDS, foodLayer, mountTorso, partOf, type PartId, type Shot, type ViewState } from '../../torso';
 import { palette } from './colors';
 import { momentAt } from './flow';
-import { SECONDS, about, minuteAt, secondAt } from './pace';
+import { AFTER, SECONDS, about, minuteAt, secondAt } from './pace';
 import { foodBits } from './bits';
 import { cameraNote, drawFlat, flatness } from './flat';
 import { glowLayer } from './glow';
@@ -31,6 +31,8 @@ export async function start() {
   let names = false;
   let picked: PartId | undefined;
   let minute = 0, playing = false;
+  /** How far into the day or two after the followed hours, from 0 to 1. */
+  let after = 0;
   let shownSpeed = 1;
   const colors = palette();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -55,23 +57,26 @@ export async function start() {
   /** Brings the clock, the numbers and the charts to the current minute. */
   function readout() {
     const now = moment();
-    $('when').textContent = about(minute);
-    $<HTMLInputElement>('time').value = String(secondAt(minute));
-    $<HTMLInputElement>('time').setAttribute('aria-valuetext', about(minute));
+    const when = after > 0.05 ? '1–2 days later' : about(minute);
+    $('when').textContent = when;
+    $<HTMLInputElement>('time').value = String(secondAt(minute) + after * AFTER);
+    $<HTMLInputElement>('time').setAttribute('aria-valuetext', when);
     $('play').textContent = playing ? 'Pause' : 'Play';
     shownSpeed = Math.round(now.stomachSpeed * 10) / 10;
   }
 
   /** A jump in progress, so that the meal glides there instead of cutting. */
   let glide: { from: number; to: number; done: number } | undefined;
-  function seek(to: number) {
+  function seek(to: number, then = 0) {
     glide = undefined;
+    after = then;
     minute = Math.min(MINUTES, Math.max(0, to));
     readout();
     draw();
   }
   function glideTo(to: number) {
     if (calm.matches) return seek(to);
+    after = 0;
     glide = { from: minute, to, done: 0 };
   }
 
@@ -91,8 +96,10 @@ export async function start() {
     } else if (playing) {
       const before = shownSpeed;
       // One steady flow on screen. The pace of the meal under it changes.
-      minute = minuteAt(secondAt(minute) + seconds);
-      if (minute === MINUTES) playing = false;
+      if (minute < MINUTES) minute = minuteAt(secondAt(minute) + seconds);
+      // Only the drawing shows what comes after.
+      else after = Math.min(1, after + seconds / AFTER);
+      if (minute === MINUTES && (!flat || after === 1)) playing = false;
       readout();
       // The layers follow the clock by themselves. The rest only needs a new picture when it changes.
       if (calm.matches || before !== shownSpeed || !playing) draw();
@@ -107,7 +114,7 @@ export async function start() {
     const project = note.project(canvas.clientWidth, canvas.clientHeight);
     if (!project) return;
     const room = explorer.insets();
-    drawFlat(canvas, { at: change, project, top: room.top + 8, bottom: canvas.clientHeight - room.bottom - 6, momentOf, peak, colors, drift: drift() });
+    drawFlat(canvas, { at: change, project, top: room.top + 8, bottom: canvas.clientHeight - room.bottom - 6, momentOf, after, peak, colors, drift: drift() });
     explorer.canvas.style.opacity = String(1 - flatness(change));
     explorer.labels.style.opacity = explorer.canvas.style.opacity;
   }
@@ -155,7 +162,7 @@ export async function start() {
   });
 
   $('play').addEventListener('click', () => {
-    if (!playing && minute >= MINUTES) minute = 0;
+    if (!playing && minute >= MINUTES && (!flat || after === 1)) minute = after = 0;
     playing = !playing;
     readout();
     draw();
@@ -169,15 +176,22 @@ export async function start() {
     draw(true);
   });
   const time = $<HTMLInputElement>('time');
-  time.max = String(SECONDS);
-  time.addEventListener('input', () => seek(minuteAt(Number(time.value))));
+  time.max = String(SECONDS + AFTER);
+  time.addEventListener('input', () => {
+    const second = Number(time.value);
+    seek(minuteAt(Math.min(second, SECONDS)), Math.max(0, second - SECONDS) / AFTER);
+  });
   // Hour marks sit where the pace puts them, so the changes of pace are there to see.
   for (let hour = 1; hour <= MINUTES / 60; hour++) {
     const mark = document.createElement('span');
     mark.textContent = hour === 1 ? '1 h' : String(hour);
-    mark.style.left = `${(100 * secondAt(hour * 60)) / SECONDS}%`;
+    mark.style.left = `${(100 * secondAt(hour * 60)) / (SECONDS + AFTER)}%`;
     $('hours').append(mark);
   }
+  const days = document.createElement('span');
+  days.textContent = '2 days';
+  days.style.left = '97%';
+  $('hours').append(days);
 
   addEventListener('resize', readout);
   explorer.start();

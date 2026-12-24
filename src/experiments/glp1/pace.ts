@@ -13,6 +13,8 @@ function paceAt(minute: number) {
 /** When on screen each whole meal minute comes, in seconds. */
 const WHEN = Array.from({ length: MINUTES }).reduce<number[]>((all, _, m) => [...all, all[m] + 1 / paceAt(m + 0.5)], [0]);
 export const SECONDS = WHEN[MINUTES];
+/** Then this long on screen for the day or two until it leaves, which the simulation does not follow. */
+export const AFTER = 10;
 
 export function secondAt(minute: number) {
   const t = Math.min(MINUTES, Math.max(0, minute)), m = Math.min(MINUTES - 1, Math.floor(t));
