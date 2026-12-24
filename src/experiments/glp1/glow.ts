@@ -1,7 +1,7 @@
 /** A soft light on the gut wherever L cells are awake, made of overlapping round sprites. */
 import { CanvasTexture, Color, Group, Sprite, SpriteMaterial } from 'three';
 import { GUT_START, gutAt, type Layer, type LayerFrame } from '../../torso';
-import { alongOf, awake } from './bits';
+import { alongOf, glowAt } from './bits';
 import { palette } from './colors';
 import { LENGTH, lCells, type Moment } from './sim';
 
@@ -41,14 +41,14 @@ export function glowLayer(moment: () => Moment, drift: () => number): Layer {
       SPOTS.forEach((x, i) => {
         const along = Math.min(alongOf(x), GUT_START[GUT_START.length - 1]);
         const [px, py, pz, r] = gutAt(along);
-        const lit = awake(now, x);
+        const lit = glowAt(now, x);
         // A slow wave runs down the lit parts, so that they look alive.
         const pulse = 1 + 0.22 * Math.sin(4 * t - i * 0.55);
         const sprite = sprites[i];
         sprite.position.set(px, py, pz);
         sprite.scale.setScalar(r * (2.4 + 2 * lit) * pulse);
         // Where the cells are is faintly marked even while they rest.
-        sprite.material.opacity = shown * (0.035 * lCells(x) + 0.42 * lit * (0.45 + 0.55 * lCells(x)) * pulse);
+        sprite.material.opacity = shown * (0.05 * lCells(x) ** 2 + 0.42 * lit * pulse);
       });
     },
   };

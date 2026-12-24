@@ -1,7 +1,7 @@
 /** Turns a moment of the simulation into pieces of food along the drawn gut, and says where L cells are awake. */
 import { GUT_START, scatter, scatterBall, type FoodBit, type Vec3 } from '../../torso';
 import { palette } from './colors';
-import { DUODENUM, LENGTH, LOWER, type MealId, type Moment } from './sim';
+import { DUODENUM, LENGTH, LOWER, lCells, type MealId, type Moment } from './sim';
 
 const [, STOMACH, DUO, SMALL, COLON, END] = GUT_START;
 
@@ -56,3 +56,9 @@ export function awake(moment: Moment, x: number) {
   }
   return Math.min(1, near / (x < LOWER ? 6 : 3));
 }
+
+/**
+ * How brightly the wall shows its L cells at `x` meters, from 0 to 1: how awake they are, times how many there
+ * are. So the few at the top glow faintly, and the many low down brightly.
+ */
+export const glowAt = (moment: Moment, x: number) => Math.min(1, 1.5 * awake(moment, x) * lCells(Math.min(x, LENGTH)) ** 0.9);

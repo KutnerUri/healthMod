@@ -5,7 +5,7 @@
  */
 import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3, type Camera } from 'three';
 import { GUT_START, gutAt, scatter, type Layer } from '../../torso';
-import { alongOf, awake } from './bits';
+import { alongOf, glowAt } from './bits';
 import type { Palette } from './colors';
 import { ENERGY, LENGTH, DUODENUM, MEALS, lCells, type MealId, type Moment } from './sim';
 
@@ -48,21 +48,28 @@ export function cameraNote() {
   };
 }
 
-interface Sample { along: number; x: number; y: number; r: number }
+/** `near` is how far to the front it is in the body. */
+/** `ex`, `ey` point from the middle to one edge. */
+interface Sample { along: number; x: number; y: number; r: number; near: number; ex: number; ey: number }
 type Section = readonly Sample[];
-/** From the back of the body to the front, so that what is in front is drawn last. */
 const SECTIONS = [[DUO, SMALL], [COLON, END - 4], [SMALL, COLON], [STOMACH - 45, STOMACH], [STOMACH, DUO]] as const;
 
 function trace(project: (x: number, y: number, z: number) => [number, number]): Section[] {
   return SECTIONS.map(([from, to]) => {
     const steps = Math.ceil((to - from) / 6);
-    return Array.from({ length: steps + 1 }, (_, i) => {
+    const middle = Array.from({ length: steps + 1 }, (_, i) => {
       const along = from + ((to - from) * i) / steps;
       const [x, y, z, r] = gutAt(along);
       const at = project(x, y, z), side = project(x + r, y, z);
       // Slimmer than in the body, so that the loops of the small intestine stay apart.
       const slim = along > DUO && along < COLON ? 0.72 : 1;
-      return { along, x: at[0], y: at[1], r: slim * Math.hypot(side[0] - at[0], side[1] - at[1]) };
+      return { along, x: at[0], y: at[1], near: z, r: slim * Math.hypot(side[0] - at[0], side[1] - at[1]) };
+    });
+    // Both edges lie square to the way the tube runs.
+    return middle.map((sample, i) => {
+      const a = middle[Math.max(0, i - 1)], b = middle[Math.min(middle.length - 1, i + 1)];
+      const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return { ...sample, ex: (-(b.y - a.y) / long) * sample.r, ey: ((b.x - a.x) / long) * sample.r };
     });
   });
 }
@@ -73,18 +80,42 @@ function mix(a: string, b: string, u: number) {
   return `rgb(${from.map((v, i) => Math.round(v + (to[i] - v) * u)).join(' ')})`;
 }
 
-function tube(pen: CanvasRenderingContext2D, section: Section, width: (s: Sample) => number, color: (s: Sample) => string | undefined) {
-  pen.lineCap = 'round';
-  for (let i = 0; i + 1 < section.length; i++) {
-    const paint = color(section[i]);
-    if (!paint) continue;
+/** Fills a short piece of tube, and draws its two edges. Neighbors share their ends, so no seam shows. */
+function draw(pen: CanvasRenderingContext2D, piece: Section, fill: string, edge: string, weight: number, halo: string | undefined, spread: number) {
+  const side = (sign: 1 | -1) => {
     pen.beginPath();
-    pen.moveTo(section[i].x, section[i].y);
-    pen.lineTo(section[i + 1].x, section[i + 1].y);
-    pen.lineWidth = width(section[i]);
-    pen.strokeStyle = paint;
-    pen.stroke();
+    for (const s of piece) pen.lineTo(s.x + sign * s.ex, s.y + sign * s.ey);
+  };
+  pen.lineJoin = 'round';
+  pen.lineCap = 'butt';
+  if (halo) {
+    pen.lineWidth = weight + spread;
+    pen.strokeStyle = halo;
+    for (const sign of [1, -1] as const) { side(sign); pen.stroke(); }
   }
+  side(1);
+  for (let i = piece.length - 1; i >= 0; i--) pen.lineTo(piece[i].x - piece[i].ex, piece[i].y - piece[i].ey);
+  pen.closePath();
+  pen.fillStyle = pen.strokeStyle = fill;
+  pen.fill();
+  pen.lineWidth = 0.7;
+  pen.stroke();
+  pen.lineCap = 'round';
+  pen.lineWidth = weight;
+  pen.strokeStyle = edge;
+  for (const sign of [1, -1] as const) { side(sign); pen.stroke(); }
+}
+
+/** The tubes cut into short pieces, from the back of the body to the front, so that one loop passes over another. */
+function pieces(sections: readonly Section[]) {
+  const all: { body: Section; near: number }[] = [];
+  for (const section of sections) {
+    for (let i = 0; i + 1 < section.length; i += 3) {
+      const body = section.slice(i, i + 4);
+      all.push({ body, near: body.reduce((sum, s) => sum + s.near, 0) / body.length });
+    }
+  }
+  return all.sort((a, b) => a.near - b.near);
 }
 
 /** One piece of chickpea: a walled cell full of starch, or, milled, a scrap of wall and loose grains. */
@@ -121,15 +152,24 @@ function plantCell(pen: CanvasRenderingContext2D, x: number, y: number, size: nu
 function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, colors: Palette, drift: number, unit: number) {
   const lit = (s: Sample) => {
     if (s.along < DUO) return 0;
-    const x = metersAt(s.along);
     // A slow wave runs along the lit wall.
-    return Math.min(1, 1.3 * awake(moment, x) * (0.45 + 0.55 * lCells(Math.min(x, LENGTH)))) * (0.86 + 0.14 * Math.sin(3 * drift - s.along / 30));
+    return glowAt(moment, metersAt(s.along)) * (0.86 + 0.14 * Math.sin(3 * drift - s.along / 30));
   };
-  sections.forEach((section) => {
-    tube(pen, section, (s) => 2 * s.r + 9 * unit, (s) => (lit(s) > 0.08 ? mix(colors.paper, colors.awake, 0.42 * lit(s)) : undefined));
-    tube(pen, section, (s) => 2 * s.r + 3 * unit, (s) => mix(colors.wall, colors.awake, lit(s)));
-    tube(pen, section, (s) => Math.max(1, 2 * s.r - 2.5 * unit), () => colors.inside);
-  });
+  /** The wall at rest is faintly gold where the L cells live, more so toward the end. */
+  const resting = (s: Sample) => (s.along < DUO ? 0 : 0.3 * lCells(Math.min(LENGTH, metersAt(s.along))) ** 2);
+  for (const { body } of pieces(sections)) {
+    const middle = body[Math.floor(body.length / 2)];
+    const on = lit(middle);
+    draw(pen, body, colors.inside, mix(colors.wall, colors.awake, Math.max(on, resting(middle))), 2.2 * unit,
+      on > 0.08 ? mix(colors.paper, colors.awake, 0.45 * on) : undefined, 6 * unit);
+  }
+  // Round off where the food pipe starts and the gut ends.
+  for (const end of [sections[3][0], sections[1][sections[1].length - 1]]) {
+    pen.beginPath();
+    pen.arc(end.x, end.y, end.r, 0, 2 * Math.PI);
+    pen.fillStyle = colors.inside;
+    pen.fill();
+  }
 
   const put = (along: number, across: number, down: number) => {
     const all = sections.find((s) => along >= s[0].along && along <= s[s.length - 1].along) ?? sections[0];
