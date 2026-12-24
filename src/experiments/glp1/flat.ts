@@ -5,7 +5,7 @@
  */
 import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3, type Camera } from 'three';
 import { GUT_START, gutAt, scatter, type Layer } from '../../torso';
-import { alongOf, glowAt, wallBroken, wander } from './bits';
+import { alongOf, awake, glowAt, wallBroken, wander } from './bits';
 import type { Palette } from './colors';
 import { ENERGY, LENGTH, DUODENUM, MEALS, lCells, type MealId, type Moment } from './sim';
 
@@ -59,6 +59,7 @@ const SIGMOID = 2890;
  */
 const SECTIONS = [[SIGMOID, END - 4], [DUO, SMALL], [SMALL, COLON], [STOMACH - 45, DUO], [COLON, SIGMOID]] as const;
 const FRONT = SECTIONS.length - 1;
+const STOMACH_SECTION = 3;
 
 function trace(project: (x: number, y: number, z: number) => [number, number]): Section[] {
   return SECTIONS.map(([from, to]) => {
@@ -97,6 +98,22 @@ const GRAINS = [[0, 0.02], [-0.21, -0.16], [0.2, 0.17], [0.2, -0.15], [-0.2, 0.1
  * One piece of chickpea: a walled cell full of starch, or, milled, a scrap of wall and loose grains. `inside` is
  * how much starch is left, and `broken` how far microbes have taken the wall apart, both from 0 to 1.
  */
+/** A crumb of white bread: soft, with no walls, and gone as it is taken up. */
+function crumb(pen: CanvasRenderingContext2D, x: number, y: number, size: number, turn: number, inside: number, colors: Palette) {
+  if (inside <= 0.02) return;
+  pen.save();
+  pen.translate(x, y);
+  pen.rotate(turn);
+  pen.fillStyle = colors.bread;
+  const r = size * 0.5 * Math.sqrt(inside);
+  for (const [a, b, c] of [[0, 0, 0.8], [0.55, 0.15, 0.55], [-0.45, 0.35, 0.5], [-0.15, -0.55, 0.45]]) {
+    pen.beginPath();
+    pen.arc(a * r, b * r, c * r, 0, 2 * Math.PI);
+    pen.fill();
+  }
+  pen.restore();
+}
+
 function plantCell(pen: CanvasRenderingContext2D, x: number, y: number, size: number, turn: number, inside: number, broken: number, meal: MealId, colors: Palette) {
   const whole = meal === 'whole';
   pen.save();
@@ -173,12 +190,15 @@ function ferment(pen: CanvasRenderingContext2D, x: number, y: number, unit: numb
 let aside: HTMLCanvasElement | undefined;
 
 /** `after` runs from 0 to 1 over the day or two that follow, as what is left turns to stool. */
-function gut(screen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, after: number, colors: Palette, drift: number, unit: number) {
+function gut(screen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, after: number, colors: Palette, drift: number, unit: number, bread = false) {
   let pen = screen;
   const lit = (s: Sample) => {
     if (s.along < DUO) return 0;
     // Steepened, so that the few L cells high up show far less than the many low down. A slow wave runs along.
-    return (1 - after) * glowAt(moment, metersAt(s.along)) ** 1.5 * (0.88 + 0.12 * Math.sin(3 * drift - s.along / 30));
+    const x = metersAt(s.along);
+    // The few high up still answer early, so they never stay dark while food is there.
+    const answer = Math.max(glowAt(moment, x) ** 1.5, (bread ? 0.6 : 0.4) * awake(moment, x));
+    return (1 - after) * answer * (0.88 + 0.12 * Math.sin(3 * drift - s.along / 30));
   };
 
   /** The food, each piece with where along the gut it is, so that what passes over that stretch hides it. */
@@ -187,7 +207,7 @@ function gut(screen: CanvasRenderingContext2D, sections: Section[], meal: MealId
   for (let n = 0; n < Math.ceil(inStomach); n++) {
     food.push({
       along: STOMACH + (DUO - STOMACH) * (0.2 + 0.68 * scatter(5, n)),
-      show: (x, y, r) => plantCell(pen, x + (1.2 * (scatter(6, n) - 0.5) + 0.12 * wander(11, n, 0.7 * drift)) * r,
+      show: (x, y, r) => bread ? crumb(pen, x + 1.2 * (scatter(6, n) - 0.5) * r, y + 1.2 * (scatter(7, n) - 0.5) * r, 15 * unit * Math.min(1, inStomach - n), 6 * scatter(9, n), 1, colors) : plantCell(pen, x + (1.2 * (scatter(6, n) - 0.5) + 0.12 * wander(11, n, 0.7 * drift)) * r,
         y + (1.2 * (scatter(7, n) - 0.5) + 0.12 * wander(12, n, 0.7 * drift)) * r,
         13 * unit * Math.min(1, inStomach - n), 6 * scatter(9, n) + 0.4 * wander(13, n, 0.4 * drift), 1, 0, meal, colors),
     });
@@ -210,10 +230,11 @@ function gut(screen: CanvasRenderingContext2D, sections: Section[], meal: MealId
         pen.globalAlpha = solid * there;
         const cx = x + (0.45 * (scatter(3, p.id) - 0.5) + 0.2 * wander(11, p.id, 0.7 * drift)) * r;
         const cy = y + (0.45 * (scatter(4, p.id) - 0.5) + 0.2 * wander(12, p.id, 0.7 * drift)) * r;
-        plantCell(pen, cx, cy, size, p.id + 0.6 * wander(13, p.id, 0.4 * drift), inside, broken, meal, colors);
+        if (bread) crumb(pen, cx, cy, 16 * unit * Math.min(1, p.share), p.id, inside, colors);
+        else plantCell(pen, cx, cy, size, p.id + 0.6 * wander(13, p.id, 0.4 * drift), inside, broken, meal, colors);
         // Fibre alone feeds a few. The starch that a whole cell still carries feeds more.
         // Every other one of those drawn has company, so that the cells stay in view.
-        if (p.x > LENGTH && p.id % 4 === 0) ferment(pen, cx, cy, unit, p.id, 1 + Math.round(Math.min(1, (8 * energy) / full)), Math.min(1, (p.x - LENGTH) / 0.4), colors, drift);
+        if (!bread && p.x > LENGTH && p.id % 4 === 0) ferment(pen, cx, cy, unit, p.id, 1 + Math.round(Math.min(1, (8 * energy) / full)), Math.min(1, (p.x - LENGTH) / 0.4), colors, drift);
         pen.globalAlpha = solid;
       },
     });
@@ -326,9 +347,15 @@ export interface FlatFrame {
   peak: number;
   colors: Palette;
   drift: number;
+  /** Draws this meal alone, without its name or bar. */
+  only?: MealId;
+  /** Draws it as white bread. */
+  bread?: boolean;
+  /** How far the stomach's squeezing has come, in radians. */
+  squeeze?: number;
 }
 
-export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, after, peak, colors, drift }: FlatFrame) {
+export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, after, peak, colors, drift, only, bread, squeeze }: FlatFrame) {
   const ratio = devicePixelRatio, width = canvas.clientWidth, height = canvas.clientHeight;
   if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
   if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
@@ -339,23 +366,26 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
   if (!show) return;
 
   const sections = trace(project);
+  if (squeeze !== undefined) {
+    sections[STOMACH_SECTION] = sections[STOMACH_SECTION].map((s) => (s.along > STOMACH ? { ...s, r: s.r * (1 + 0.09 * Math.sin(squeeze - s.along / 35)) } : s));
+  }
   const all = sections.flat();
   const left = Math.min(...all.map((s) => s.x - s.r)), right = Math.max(...all.map((s) => s.x + s.r));
   const high = Math.min(...all.map((s) => s.y - s.r)), low = Math.max(...all.map((s) => s.y + s.r));
   /** Pixels for one unit of line and cell, from how big the body is on screen. */
   const unit = (right - left) / 230;
   const split = ease((at - 0.6) / 0.4);
-  const names = 26, bars = 34;
-  const half = Math.min(width, 620) / 2;
+  const names = only ? 0 : 26, bars = only ? 0 : 34;
+  const half = only ? width : Math.min(width, 620) / 2;
   const scale = Math.min((half - 8) / (right - left), (bottom - top - names - bars) / (low - high));
   const tall = (low - high) * scale;
   const y = top + names + Math.max(0, (bottom - top - names - bars - tall) / 2);
 
-  (['whole', 'milled'] as const).forEach((meal, i) => {
-    const shows = meal === 'whole' ? show : split;
+  (only ? [only] : (['whole', 'milled'] as const)).forEach((meal, i) => {
+    const shows = i ? split : show;
     if (!shows) return;
     // Both start where the body's gut is, and move apart to their own halves.
-    const centre = width / 2 + (i ? half : -half) / 2;
+    const centre = only ? width / 2 : width / 2 + (i ? half : -half) / 2;
     const s = 1 + (scale - 1) * split;
     const dx = (centre - ((left + right) / 2) * scale) * split, dy = (y - high * scale) * split;
     const moment = momentOf(meal);
@@ -363,8 +393,9 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     pen.globalAlpha = shows;
     pen.translate(dx, dy);
     pen.scale(s, s);
-    gut(pen, sections, meal, moment, after, colors, drift, unit);
+    gut(pen, sections, meal, moment, after, colors, drift, unit, bread);
     pen.restore();
+    if (only) return;
 
     pen.globalAlpha = split;
     pen.fillStyle = colors.ink;
