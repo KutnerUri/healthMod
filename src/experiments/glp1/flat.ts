@@ -55,7 +55,7 @@ type Section = readonly Sample[];
  * In the order they are drawn. Unlike the body, the large intestine lies behind: here it is the small one that
  * matters, and its lower loops, where most L cells are, come out on top.
  */
-const SECTIONS = [[COLON, END - 4], [DUO, SMALL], [SMALL, COLON], [STOMACH - 45, STOMACH], [STOMACH, DUO]] as const;
+const SECTIONS = [[COLON, END - 4], [DUO, SMALL], [SMALL, COLON], [STOMACH - 45, DUO]] as const;
 
 function trace(project: (x: number, y: number, z: number) => [number, number]): Section[] {
   return SECTIONS.map(([from, to]) => {
@@ -178,7 +178,7 @@ function gut(pen: CanvasRenderingContext2D, sections: Section[], meal: MealId, m
       const edge = (1.8 + 3.4 * on) * unit;
       const inner = Math.max(1, 2 * middle.r - 2 * unit);
       const outline = () => stroke(pen, section.slice(Math.max(0, i - 1), i + 3), inner + 2 * edge, mix(rest, colors.awake, Math.max(on, resting)), loops ? 'butt' : 'round');
-      const fill = () => stroke(pen, section.slice(Math.max(0, i - 3), i + 3), inner, mix(colors.inside, colors.awake, 0.24 * on), 'round');
+      const fill = () => stroke(pen, section.slice(Math.max(0, i - (loops ? 3 : 1)), i + 3), inner, mix(colors.inside, colors.awake, 0.24 * on), 'round');
       if (!loops) {
         edges.push(outline);
         fills.push(fill);
