@@ -11,7 +11,6 @@ const sources = [
   ['https://pmc.ncbi.nlm.nih.gov/articles/PMC507066', 'Sugar leaving the stomach, and GLP-1'],
   ['https://pmc.ncbi.nlm.nih.gov/articles/PMC3270312', 'How long food takes through the gut'],
 ] as const;
-const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'Fullness']] as const;
 ---
 
 <Base title="Your own GLP-1" description="Follow whole and milled chickpeas down the gut, and see how far food gets and what GLP-1 does.">
@@ -26,28 +25,12 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
     disclaimer="An illustration of an idea, not measurements or medical advice. The curves are shaped to match small studies, and have no units. GLP-1 drugs act far more strongly and for much longer than any meal."
   />
 
-  <section id="hud" class="glass" aria-label="Time and numbers" hidden>
-    <ul class="key">
-      <li style="--c: var(--awake)">L cells awake</li>
-      <li style="--c: var(--spark)">GLP-1</li>
-      <li style="--c: var(--food)">food</li>
-    </ul>
-    <div class="charts">
-      {charts.map(([id, name]) => (
-        <figure>
-          <figcaption>{name}</figcaption>
-          <svg viewBox="0 0 480 32" preserveAspectRatio="none" aria-hidden="true">
-            <polyline id={`other-${id}`} class="other" />
-            <polyline id={`now-${id}`} class="now" />
-            <line id={`cursor-${id}`} y1="0" y2="32" />
-          </svg>
-        </figure>
-      ))}
-    </div>
-    <p><span id="meal-name"></span> solid, <span id="other-name"></span> dashed. Past the upper gut: <b id="lower">0%</b></p>
-  </section>
-
   <section id="ribbon" class="glass" aria-label="Time since the meal">
+    <ul class="key">
+      <li style="--c: var(--food)">food</li>
+      <li style="--c: var(--awake)">L cells and GLP-1</li>
+    </ul>
+    <canvas id="strips" role="img" aria-label="The whole and the milled meal along a straightened gut, with how full each one feels"></canvas>
     <div class="now">
       <button id="play" type="button">Play</button>
       <strong id="when">Just eaten</strong>
@@ -65,44 +48,31 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
 
 <style>
   /* Gold is food, teal is the body answering. */
-  :global(.explorer), #hud, #ribbon { --food: #ad7300; --awake: #00796b; --spark: #3fb8a6; }
+  :global(.explorer), #ribbon { --food: #ad7300; --awake: #00796b; }
   @media (prefers-color-scheme: dark) {
     :global(:root) { --bg: #17130f; }
-    :global(.explorer), #hud, #ribbon { --food: #f0b440; --awake: #3fd6c0; --spark: #b8fff1; }
+    :global(.explorer), #ribbon { --food: #f0b440; --awake: #3fd6c0; }
   }
-  #hud { position: absolute; top: 68px; left: 16px; width: 260px; border-radius: 16px; padding: 10px 12px; font-size: 12px; }
-  button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 32px; cursor: pointer; }
   /* The shared slider counts meal minutes. The ribbon below counts screen seconds. */
   :global(.explorer .slider) { display: none !important; }
   #ribbon { width: min(600px, 100%); border-radius: 16px; padding: 8px 16px 6px; font-size: 12px; }
-  .now { display: flex; align-items: center; gap: 10px; }
+  .key { display: flex; justify-content: flex-end; gap: 10px; list-style: none; margin: 0 0 6px; padding: 0; color: var(--muted); font-size: 11px; }
+  .key li::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: var(--c); }
+  #strips { display: block; width: 100%; height: 112px; cursor: pointer; }
+  .now { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
   .now strong { font-size: 16px; flex: 1; }
   .now span { color: var(--muted); }
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 32px; cursor: pointer; }
   #play { padding: 0 12px; min-width: 64px; }
   #time { width: 100%; margin: 4px 0 0; accent-color: var(--awake); }
   #hours { position: relative; height: 14px; color: var(--muted); margin: 0 8px; }
   #hours :global(span) { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-  figure { margin: 8px 0 0; }
-  .key { display: flex; flex-wrap: wrap; gap: 2px 10px; list-style: none; margin: 8px 0 0; padding: 0; }
-  .key li::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
-  svg { display: block; width: 100%; height: 34px; border-bottom: 1px solid var(--line); }
-  polyline, line { fill: none; vector-effect: non-scaling-stroke; }
-  .now { stroke: var(--awake); stroke-width: 2; }
-  .other { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
-  line { stroke: var(--ink); stroke-width: 1; }
-  p { margin: 8px 0 0; color: var(--muted); }
-  p b { color: var(--ink); }
 
+  /* On a phone the room goes to the body and the strips. */
   @media (max-width: 760px) {
-    #hud { top: 130px; left: 8px; right: 8px; width: auto; padding: 4px 10px 6px; }
+    :global(.explorer .where) { display: none; }
+    :global(.explorer .words) { min-height: 96px; padding-top: 6px; }
+    :global(.explorer #card-note) { display: none; }
     #ribbon { padding: 4px 12px; }
-    .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    figure { margin-top: 4px; }
-    svg { height: 24px; }
-    p { margin-top: 4px; font-size: 11px; }
-    .key { margin-top: 2px; }
-  }
-  @media (max-height: 640px) and (min-width: 761px) {
-    #hud { left: auto; right: 76px; }
   }
 </style>

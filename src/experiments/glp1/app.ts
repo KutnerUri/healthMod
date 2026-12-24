@@ -1,11 +1,13 @@
 import { Explorer } from '../../explorer/explorer';
 import { Dots, PART_IDS, foodLayer, mountTorso, partOf, type PartId, type Shot, type ViewState } from '../../torso';
+import { palette } from './colors';
 import { momentAt } from './flow';
 import { SECONDS, about, minuteAt, secondAt } from './pace';
 import { foodBits, nutrientDots, signalDots } from './bits';
 import { SPOTS, glowLayer } from './glow';
-import { MEALS, MINUTES, simulate, type MealId, type Moment } from './sim';
+import { MINUTES, simulate, type MealId, type Moment } from './sim';
 import { GUIDES } from './story';
+import { drawStrips } from './strips';
 
 type View = 'whole' | 'behind';
 const GUT_PARTS: readonly PartId[] = ['stomach', 'smallIntestine', 'colon'];
@@ -19,11 +21,6 @@ const FRAMES: Record<View, Shot> = {
 const LOOKS: Record<View, string> = { whole: 'The real small intestine is 10× longer.', behind: 'Seen from the back.' };
 
 const runs: Record<MealId, readonly Moment[]> = { whole: simulate('whole'), milled: simulate('milled') };
-const CHARTS = [
-  { id: 'glp1', of: (m: Moment) => m.glp1 },
-  { id: 'uptake', of: (m: Moment) => m.uptake },
-  { id: 'fullness', of: (m: Moment) => m.fullness },
-] as const;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export async function start() {
@@ -33,6 +30,7 @@ export async function start() {
   let picked: PartId | undefined;
   let minute = 0, playing = false;
   let shownSpeed = 1;
+  const colors = palette();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const hidden = new Set(PART_IDS.filter((id) => !GUT_PARTS.includes(id) && !AROUND.includes(id)));
   const moment = () => momentAt(runs[meal], minute);
@@ -53,26 +51,9 @@ export async function start() {
     $('when').textContent = about(minute);
     $<HTMLInputElement>('time').value = String(secondAt(minute));
     $<HTMLInputElement>('time').setAttribute('aria-valuetext', about(minute));
-    $('lower').textContent = `${Math.round((100 * now.reachedLower) / (now.absorbed + now.stomach + now.portions.reduce((all, p) => all + p.free + p.locked, 0)))}%`;
     $('play').textContent = playing ? 'Pause' : 'Play';
-    for (const { id } of CHARTS) $(`cursor-${id}`).setAttribute('x1', String(minute)), $(`cursor-${id}`).setAttribute('x2', String(minute));
+    drawStrips($('strips'), runs, minute, meal, colors);
     shownSpeed = Math.round(now.stomachSpeed * 10) / 10;
-  }
-
-  function lines() {
-    const other: MealId = meal === 'whole' ? 'milled' : 'whole';
-    for (const { id, of } of CHARTS) {
-      const top = Math.max(...runs.whole.map(of), ...runs.milled.map(of));
-      // Food leaves the stomach in portions, so average over a few of them.
-      const points = (run: readonly Moment[]) => run.map((_, t) => {
-        const near = run.slice(Math.max(0, t - 4), t + 5);
-        return `${t},${(30 - (28 * near.reduce((all, m) => all + of(m), 0)) / near.length / top).toFixed(1)}`;
-      }).join(' ');
-      $(`now-${id}`).setAttribute('points', points(runs[meal]));
-      $(`other-${id}`).setAttribute('points', points(runs[other]));
-    }
-    $('meal-name').textContent = MEALS[meal].name;
-    $('other-name').textContent = MEALS[other].name.toLowerCase();
   }
 
   /** A jump in progress, so that the meal glides there instead of cutting. */
@@ -124,7 +105,8 @@ export async function start() {
       const changed = guide !== meal;
       meal = guide;
       picked = undefined;
-      if (changed) lines();
+      // The strips mark which meal the body shows.
+      if (changed) readout();
       glideTo(GUIDES[guide][index].minute);
     },
     onView(next) { view = next; draw(true); },
@@ -146,12 +128,7 @@ export async function start() {
       new Dots('signal', () => signalDots(moment(), SPOTS, drift()), 160),
       glowLayer(moment, drift),
     ],
-    insets() {
-      const room = explorer.insets();
-      const hud = $('hud').getBoundingClientRect();
-      // On a wide screen the numbers stand at the side, on a narrow one above the body.
-      return matchMedia('(max-width: 760px)').matches ? { ...room, top: hud.bottom } : { ...room, left: Math.max(room.left, hud.right) };
-    },
+    insets: () => explorer.insets(),
     onPick: (part) => explorer.pick(part && GUT_PARTS.includes(part) ? part : undefined),
     onTurn(_, byVisitor) { if (byVisitor) explorer.turned(); },
   }).catch((error) => {
@@ -176,8 +153,12 @@ export async function start() {
     $('hours').append(mark);
   }
 
-  lines();
-  $('hud').hidden = false;
+  // A tap on a strip shows that meal in the body.
+  $('strips').addEventListener('click', (event) => {
+    const id: MealId = event.offsetY < 58 ? 'whole' : 'milled';
+    document.querySelector<HTMLButtonElement>(`.explorer [data-guide="${id}"]`)!.click();
+  });
+  addEventListener('resize', readout);
   explorer.start();
   // Start by itself, unless the visitor asked for less motion.
   playing = !calm.matches;
