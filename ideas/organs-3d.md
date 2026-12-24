@@ -179,6 +179,8 @@ The guides are about what each organ does. Only the kidney guide is about where 
 | Waves in the stomach | about 3 a minute; bits must be smaller than 1 to 2 mm | [Colorado State University](https://vivo.colostate.edu/hbooks/pathphys/digestion/stomach/motility.html) |
 | The whole trip through the gut | median 28 hours in one study, 10 to 73 | [Live Science](https://www.livescience.com/health/food-diet/how-long-does-it-take-to-digest-food) |
 | What takes up food, and what takes up water | small intestine, large intestine | [NIDDK](https://www.niddk.nih.gov/health-information/digestive-diseases/digestive-system-how-it-works) |
+| Bile and pancreas juice enter through one opening, in the second part of the duodenum | | [Cleveland Clinic](https://my.clevelandclinic.org/health/body/24209-ampulla-of-vater) |
+| Bile makes stool brown; healthy stool is smooth and soft, separate hard lumps mean constipation | Bristol types 4 and 1 | [Cleveland Clinic](https://my.clevelandclinic.org/health/diagnostics/bristol-stool-chart) |
 | Heartbeats a day | about 100,000 | [Cleveland Clinic](https://health.clevelandclinic.org/facts-about-the-heart) |
 | Filters in each kidney, urine a day | about a million; 1 to 2 quarts | [NIDDK](https://www.niddk.nih.gov/health-information/kidney-disease/kidneys-how-they-work) |
 | Blood from the gut passes the liver first | | [Johns Hopkins](https://www.hopkinsmedicine.org/health/conditions-and-diseases/liver-anatomy-and-functions) |

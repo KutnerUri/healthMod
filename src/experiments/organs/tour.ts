@@ -13,7 +13,7 @@ export interface Step extends Card {
   clear?: readonly PartId[];
   /** What moves by itself. */
   motions?: readonly Motion[];
-  /** What moves through the organs: `air`, `blood`, `food`, `urine` or `stomach contents`. */
+  /** What moves through the organs: `air`, `blood`, `meal`, `juices`, `urine` or `stomach contents`. */
   layers?: readonly string[];
   marks?: readonly Mark[];
   shot?: Shot;
@@ -118,7 +118,7 @@ const DIGESTION: readonly Step[] = [
     look: 'The gut is see-through, and everything in front of it is left out.',
     text: 'From the throat to the end, food stays inside one tube. Its wall squeezes in waves and pushes the food along.',
     note: 'Sped up a lot. The whole trip usually takes a day or two.',
-    view: 'whole', selected: THE_GUT, clear: THE_GUT, without: BEFORE_THE_GUT, motions: ['digestion'], layers: ['food'],
+    view: 'whole', selected: THE_GUT, clear: THE_GUT, without: BEFORE_THE_GUT, motions: ['digestion'], layers: ['meal'],
     shot: { from: [0.2, 0.08, 1], target: [0, 60, 20], radius: 285 },
   },
   {
@@ -126,15 +126,15 @@ const DIGESTION: readonly Step[] = [
     look: 'Closer: the food pipe, in front of the spine.',
     text: 'A ring of muscle closes behind each mouthful and pushes it down to the stomach.',
     note: 'So you could even swallow while hanging upside down.',
-    view: 'whole', selected: ['stomach'], clear: ['stomach'], without: [...BEFORE_THE_GUT, 'aorta', 'cava', 'windpipe'], motions: ['digestion'], layers: ['food'],
+    view: 'whole', selected: ['stomach'], clear: ['stomach'], without: [...BEFORE_THE_GUT, 'aorta', 'cava', 'windpipe'], motions: ['digestion'], layers: ['meal'],
     shot: { from: [0.45, 0.05, 1], target: [10, 190, 10], radius: 130 },
   },
   {
     title: 'The stomach is a mixer',
     look: 'Closer: a see-through stomach.',
     text: 'It churns food with acid until it is a thick soup. The waves get stronger toward the way out.',
-    note: 'About three waves a minute. Only bits smaller than 1 or 2 mm are let through.',
-    view: 'whole', selected: ['stomach'], clear: ['stomach'], without: [...BEFORE_THE_GUT, 'colon', 'pancreas'], motions: ['digestion'], layers: ['food'],
+    note: 'About three waves a minute. Each one squirts a little soup out at the bottom.',
+    view: 'whole', selected: ['stomach'], clear: ['stomach'], without: [...BEFORE_THE_GUT, 'colon', 'pancreas'], motions: ['digestion'], layers: ['meal'],
     shot: { from: [0.15, 0.08, 1], target: [30, 62, 40], radius: 92 },
   },
   {
@@ -166,19 +166,27 @@ const DIGESTION: readonly Step[] = [
     shot: { from: [0.2, 0.1, 1], target: [0, 60, 10], radius: 185 },
   },
   {
+    title: 'The duodenum, where juices join in',
+    look: 'Closer, from their right. The stomach and liver are left out.',
+    text: 'Green bile comes from the gallbladder and liver. The pancreas adds its own juice, and both enter through one opening.',
+    note: 'Bile breaks up fat. Pancreas juice also takes away the stomach acid.',
+    view: 'whole', selected: ['smallIntestine', 'gallbladder', 'pancreas'], clear: ['smallIntestine', 'pancreas', 'gallbladder'], without: [...UNDER_THE_DOME, 'stomach', 'liver', 'heart', 'colon', 'spleen', ...KIDNEYS], motions: ['digestion'], layers: ['meal', 'juices'],
+    shot: { from: [-0.6, 0.2, 1], target: [-20, 14, 45], radius: 66 },
+  },
+  {
     title: 'Where food gets into you',
     look: 'The small intestine is see-through. Yellow is what the blood takes up.',
     text: 'The small intestine takes up most of what you eat. Sugar, protein and fat pass through its wall.',
     note: 'The real one is several meters long and folded up much tighter.',
-    view: 'whole', selected: ['smallIntestine'], clear: ['smallIntestine'], without: [...BEFORE_THE_GUT, 'colon'], motions: ['digestion'], layers: ['food'],
+    view: 'whole', selected: ['smallIntestine'], clear: ['smallIntestine'], without: [...BEFORE_THE_GUT, 'colon'], motions: ['digestion'], layers: ['meal'],
     shot: { from: [0.15, 0.05, 1], target: [0, -58, 50], radius: 125 },
   },
   {
-    title: 'Taking the water back',
-    look: 'The large intestine is see-through.',
-    text: 'The large intestine takes up water, so what is left gets thicker on its way around.',
-    note: 'Bacteria live here too, and eat the fiber that you cannot digest.',
-    view: 'whole', selected: ['colon'], clear: ['colon'], without: [...BEFORE_THE_GUT, 'smallIntestine', 'stomach'], motions: ['digestion'], layers: ['food'],
+    title: 'How it becomes poop',
+    look: 'The large intestine is see-through. It starts on the left of the picture.',
+    text: 'It arrives runny. On the way around it loses water, until it holds together in soft, smooth pieces.',
+    note: 'Bile makes it brown. Small hard balls mean it stayed too long and got too dry.',
+    view: 'whole', selected: ['colon'], clear: ['colon'], without: [...BEFORE_THE_GUT, 'smallIntestine', 'stomach'], motions: ['digestion'], layers: ['meal'],
     shot: { from: [0.2, 0.05, 1], target: [0, -85, 20], radius: 175 },
   },
 ];
@@ -189,7 +197,7 @@ const LIVER: readonly Step[] = [
     look: 'Their right is on your left.',
     text: 'Blood from the stomach and intestines goes to the liver before it reaches the rest of the body.',
     note: 'The liver keeps some of it, and breaks down things like alcohol.',
-    view: 'whole', selected: ['liver', 'smallIntestine'], clear: ['ribs', 'smallIntestine'], without: ['lungs', 'colon', 'diaphragm'], motions: ['digestion'], layers: ['food'],
+    view: 'whole', selected: ['liver', 'smallIntestine'], clear: ['ribs', 'smallIntestine'], without: ['lungs', 'colon', 'diaphragm'], motions: ['digestion'], layers: ['meal'],
     shot: { from: [-0.15, 0.08, 1], target: [0, 40, 20], radius: 210 },
   },
   {
@@ -306,7 +314,7 @@ const LEVELS: readonly Step[] = [
     title: 'The lower belly: taking it in',
     look: 'The intestines are see-through.',
     text: 'The small intestine takes up the food, and the large one around it takes up water.',
-    view: 'whole', selected: ['colon', 'smallIntestine'], clear: ['colon', 'smallIntestine'], motions: ['digestion'], layers: ['food'],
+    view: 'whole', selected: ['colon', 'smallIntestine'], clear: ['colon', 'smallIntestine'], motions: ['digestion'], layers: ['meal'],
     shot: { from: [0.2, 0.05, 1], target: [0, -50, 20], radius: 200 },
   },
   {

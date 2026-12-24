@@ -1,6 +1,6 @@
 import { Explorer } from '../../explorer/explorer';
 import {
-  AXES, PART_IDS, SHOTS, StomachContents, airLayer, axisOf, bloodLayer, depthAt, foodLayer, heightsOf, levelAt, middleOf, mountTorso, partOf, styleOf, urineLayer,
+  AXES, PART_IDS, SHOTS, StomachContents, airLayer, axisOf, bloodLayer, depthAt, juiceLayer, mealLayer, heightsOf, levelAt, middleOf, mountTorso, partOf, styleOf, urineLayer,
   type PartId, type Shot, type View, type ViewState,
 } from '../../torso';
 import { GUIDES, GUIDE_FOR, LOOKS, START, type GuideId, type Step } from './tour';
@@ -146,7 +146,7 @@ export async function start() {
   explorer.labels.classList.add('torso-labels');
 
   const viewer = await mountTorso({
-    canvas: explorer.canvas, labels: explorer.labels, layers: [new StomachContents(), airLayer(), bloodLayer(), foodLayer(), urineLayer()],
+    canvas: explorer.canvas, labels: explorer.labels, layers: [new StomachContents(), airLayer(), bloodLayer(), mealLayer(), juiceLayer(), urineLayer()],
     insets: () => explorer.insets(),
     onPick: (part) => explorer.pick(part),
     onTurn(from, byVisitor) {
