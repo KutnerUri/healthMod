@@ -1,5 +1,6 @@
 /** Turns a moment of the simulation into dots along the drawn gut. */
-import { GUT_START, NUTRIENT, gutAt, scatter, scatterBall, type Dot, type FoodBit, type Vec3 } from '../../torso';
+import { GUT_START, gutAt, scatter, scatterBall, type Dot, type FoodBit, type Vec3 } from '../../torso';
+import { palette } from './colors';
 import { DUODENUM, LENGTH, LOWER, lCells, type MealId, type Moment } from './sim';
 
 const [, STOMACH, DUO, SMALL, COLON, END] = GUT_START;
@@ -13,16 +14,17 @@ export function alongOf(x: number) {
 }
 
 const reach = (n: number, much: number): Vec3 => { const [x, y, z] = scatterBall(n); return [x * much, y * much, z * much]; };
-const HUSK = '#8fae4f', SOFT = '#e9b949', FLOUR = '#f0d9a0';
 
 /** `drift` is in seconds, for the little movements. */
 export function foodBits(meal: MealId, moment: Moment, drift: number): FoodBit[] {
   const bits: FoodBit[] = [];
   const whole = meal === 'whole';
+  const color = palette();
+  const gold = whole ? color.whole : color.milled;
   const inStomach = Math.round(110 * Math.min(1, moment.stomach / 500));
   for (let n = 0; n < inStomach; n++) {
     const u = 0.2 + 0.68 * scatter(5, n) + 0.09 * Math.sin(2.2 * drift + 6.3 * scatter(8, n));
-    bits.push({ along: STOMACH + (DUO - STOMACH) * u, aside: reach(n + 20, 0.7), size: whole ? 4.2 : 2.4, color: whole ? (n % 3 ? SOFT : HUSK) : (n % 5 ? FLOUR : SOFT) });
+    bits.push({ along: STOMACH + (DUO - STOMACH) * u, aside: reach(n + 20, 0.7), size: whole ? 4.2 : 2.4, color: whole && !(n % 3) ? color.husk : gold });
   }
   for (const p of moment.portions) {
     const energy = p.free + p.locked;
@@ -34,8 +36,8 @@ export function foodBits(meal: MealId, moment: Moment, drift: number): FoodBit[]
       const n = p.id * 7 + i;
       // Each squeeze pushes it on a little, and it slides back.
       const along = alongOf(p.x) + 16 * (scatter(4, n) - 0.5) + 9 * Math.sin(4 * drift - alongOf(p.x) / 22 + scatter(8, n));
-      if (energy > 0.02 * full && i < 3) bits.push({ along, aside: reach(n + 200, 0.55), size: 0.9 + 3 * Math.sqrt(i ? inside : loose), color: i ? HUSK : SOFT });
-      else bits.push({ along, aside: reach(n + 500, 0.6), size: 1 + 1.1 * p.fibre, color: '#8a6a3f' });
+      if (energy > 0.02 * full && i < 3) bits.push({ along, aside: reach(n + 200, 0.55), size: 0.9 + 3 * Math.sqrt(i ? inside : loose), color: i ? color.husk : gold });
+      else bits.push({ along, aside: reach(n + 500, 0.6), size: 1 + 1.1 * p.fibre, color: color.husk });
     }
   }
   return bits;
@@ -58,7 +60,7 @@ export function nutrientDots(moment: Moment, drift: number): Dot[] {
     for (let i = 0; i < many; i++) {
       const n = p.id * 11 + i;
       const u = (drift / 3 + scatter(6, n)) % 1;
-      dots.push({ at: beside(alongOf(p.x), n, 0.6 + 1.4 * u), size: 2.7 * Math.sin(Math.PI * u), color: NUTRIENT });
+      dots.push({ at: beside(alongOf(p.x), n, 0.6 + 1.4 * u), size: 2.7 * Math.sin(Math.PI * u), color: u < 0.55 ? palette().whole : palette().blood });
     }
   }
   return dots;
@@ -97,7 +99,7 @@ export function signalDots(moment: Moment, places: readonly number[], drift: num
     const [a, b] = scatterBall(n + 50);
     return {
       at: [x + (tx - x) * u + 45 * a * bend, y + (ty - y) * u + 20 * b * bend, z + (tz - z) * u + 40 * bend],
-      size: 3 * Math.min(1, 5 * bend), color: '#ff5fd2',
+      size: 3 * Math.min(1, 5 * bend), color: palette().spark,
     } satisfies Dot;
   });
 }

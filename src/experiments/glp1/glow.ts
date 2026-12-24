@@ -2,6 +2,7 @@
 import { CanvasTexture, Color, Group, Sprite, SpriteMaterial } from 'three';
 import { GUT_START, gutAt, type Layer, type LayerFrame } from '../../torso';
 import { alongOf, awake } from './bits';
+import { palette } from './colors';
 import { LENGTH, lCells, type Moment } from './sim';
 
 /** Meters along the small intestine, and on into the start of the colon. */
@@ -23,7 +24,7 @@ function softDisc() {
 export function glowLayer(moment: () => Moment, drift: () => number): Layer {
   const map = softDisc();
   const object = new Group();
-  const color = new Color('#c32bff');
+  const color = new Color(palette().awake);
   const sprites = SPOTS.map(() => {
     // Seen through the organs in front, so that no loop of gut hides it.
     const sprite = new Sprite(new SpriteMaterial({ map, color, transparent: true, depthTest: false, depthWrite: false }));

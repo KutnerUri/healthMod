@@ -38,9 +38,9 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
       {speeds.map(([speed, name]) => <button type="button" data-speed={speed}>{name}</button>)}
     </div>
     <ul class="key">
-      <li style="--c: #c32bff">L cells awake</li>
-      <li style="--c: #ff5fd2">GLP-1</li>
-      <li style="--c: #ffd23f">into the blood</li>
+      <li style="--c: var(--awake)">L cells awake</li>
+      <li style="--c: var(--spark)">GLP-1</li>
+      <li style="--c: var(--food)">food</li>
     </ul>
     <div class="charts">
       {charts.map(([id, name]) => (
@@ -64,6 +64,12 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
 </Base>
 
 <style>
+  /* Gold is food, teal is the body answering. */
+  :global(.explorer), #hud { --food: #ad7300; --awake: #00796b; --spark: #3fb8a6; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root) { --bg: #17130f; }
+    :global(.explorer), #hud { --food: #f0b440; --awake: #3fd6c0; --spark: #b8fff1; }
+  }
   #hud { position: absolute; top: 68px; left: 16px; width: 260px; border-radius: 16px; padding: 10px 12px; font-size: 12px; }
   .time { display: flex; align-items: baseline; gap: 8px; }
   .time strong { font-size: 24px; font-variant-numeric: tabular-nums; }
@@ -78,7 +84,7 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
   .key li::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
   svg { display: block; width: 100%; height: 34px; border-bottom: 1px solid var(--line); }
   polyline, line { fill: none; vector-effect: non-scaling-stroke; }
-  .now { stroke: #a63fd6; stroke-width: 2; }
+  .now { stroke: var(--awake); stroke-width: 2; }
   .other { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
   line { stroke: var(--ink); stroke-width: 1; }
   p { margin: 8px 0 0; color: var(--muted); }
