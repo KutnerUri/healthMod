@@ -1,8 +1,8 @@
-/** One continuous play: the meal runs faster through quiet hours and slower when something happens. */
+/** One continuous play at a steady pace, a little slower for the first hour. */
 import { MINUTES } from './sim';
 
 /** As [meal minute, meal minutes per second on screen], with a straight change in between. */
-const PACE = [[0, 4], [30, 10], [90, 18], [140, 11], [260, 11], [320, 20], [400, 34], [480, 40]] as const;
+const PACE = [[0, 8], [60, 16], [480, 16]] as const;
 
 function paceAt(minute: number) {
   const i = Math.max(1, PACE.findIndex(([m]) => m >= minute));
@@ -13,8 +13,8 @@ function paceAt(minute: number) {
 /** When on screen each whole meal minute comes, in seconds. */
 const WHEN = Array.from({ length: MINUTES }).reduce<number[]>((all, _, m) => [...all, all[m] + 1 / paceAt(m + 0.5)], [0]);
 export const SECONDS = WHEN[MINUTES];
-/** Then this long on screen for the day or two until it leaves, which the simulation does not follow. */
-export const AFTER = 10;
+/** Then this long on screen for the day or two of fermenting and stool, which the simulation does not follow. */
+export const AFTER = 24;
 
 export function secondAt(minute: number) {
   const t = Math.min(MINUTES, Math.max(0, minute)), m = Math.min(MINUTES - 1, Math.floor(t));

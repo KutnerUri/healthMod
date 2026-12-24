@@ -1,6 +1,7 @@
 import { Explorer } from '../../explorer/explorer';
 import { PART_IDS, foodLayer, mountTorso, partOf, type PartId, type Shot, type ViewState } from '../../torso';
 import { palette } from './colors';
+import { laterWords } from './later';
 import { momentAt } from './flow';
 import { AFTER, SECONDS, about, minuteAt, secondAt } from './pace';
 import { foodBits } from './bits';
@@ -57,7 +58,7 @@ export async function start() {
   /** Brings the clock, the numbers and the charts to the current minute. */
   function readout() {
     const now = moment();
-    const when = after > 0.05 ? '1–2 days later' : about(minute);
+    const when = after > 0.03 ? laterWords(after) : about(minute);
     $('when').textContent = when;
     $<HTMLInputElement>('time').value = String(secondAt(minute) + after * AFTER);
     $<HTMLInputElement>('time').setAttribute('aria-valuetext', when);
@@ -114,7 +115,7 @@ export async function start() {
     const project = note.project(canvas.clientWidth, canvas.clientHeight);
     if (!project) return;
     const room = explorer.insets();
-    drawFlat(canvas, { at: change, project, top: room.top + 8, bottom: canvas.clientHeight - room.bottom - 6, momentOf, after, peak, colors, drift: drift() });
+    drawFlat(canvas, { at: change, project, top: room.top + 8, bottom: canvas.clientHeight - room.bottom - 6, momentOf, after: () => after, peak, colors, drift: drift() });
     explorer.canvas.style.opacity = String(1 - flatness(change));
     explorer.labels.style.opacity = explorer.canvas.style.opacity;
   }

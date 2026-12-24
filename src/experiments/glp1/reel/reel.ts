@@ -13,7 +13,7 @@ import { backdrop, clamp, ease, halfLives, injectionPen, molecules } from './dra
 import { lCellLayer } from './lcells';
 
 /** Rough lengths from the word count. Give `?seconds=` to fit the voice. */
-export const SCENES = { pen: 8, molecules: 17, lcells: 45, digestion: 45, bread: 20 } as const;
+export const SCENES = { pen: 8, molecules: 17, lcells: 45, digestion: 60, bread: 20 } as const;
 type Scene = keyof typeof SCENES;
 
 const GUT_PARTS: readonly PartId[] = ['stomach', 'smallIntestine', 'colon'];
@@ -43,8 +43,8 @@ export async function start() {
     // Starting once food has got some way down, so that the cells are at work from the first seconds.
     if (scene === 'lcells') return mix(100, 260, u);
     // The body turns flat first, then the hours run.
-    if (scene === 'digestion') return minuteAt(secondAt(480) * clamp((u - 0.14) / 0.74));
-    return 240 * clamp((u - 0.05) / 0.95);
+    if (scene === 'digestion') return minuteAt(secondAt(480) * clamp((u - 0.12) / 0.52));
+    return minuteAt(secondAt(480) * clamp((u - 0.03) / 0.8));
   }
   const moment = () => momentAt(runs[meal], minute());
 
@@ -106,22 +106,24 @@ export async function start() {
     }
     const project = note.project(540, 960);
     if (!project) return;
-    const at = scene === 'bread' ? 1 : clamp((u - 0.03) / 0.13);
+    const at = scene === 'bread' ? 1 : clamp((u - 0.02) / 0.11);
     const current = moment();
     // A braked stomach squeezes more slowly.
     squeeze += step * 5 * current.stomachSpeed;
-    const after = scene === 'digestion' ? clamp((u - 0.9) / 0.09) : 0;
-    drawFlat(top, { at, project, top: 70, bottom: 790, momentOf: () => current, after, peak, colors, drift: now, only: meal, bread: scene === 'bread', squeeze });
-    body.style.opacity = String(1 - flatness(at));
-    if (scene === 'bread') {
-      const words = top.getContext('2d')!;
-      words.setTransform(2, 0, 0, 2, 0, 0);
-      words.direction = 'rtl';
-      words.fillStyle = colors.ink;
-      words.font = '700 34px system-ui, sans-serif';
-      words.textAlign = 'center';
-      words.fillText('לחם לבן', 270, 100);
+    if (scene === 'digestion') {
+      // After the eight hours, the day of fermenting gets a good stretch of its own.
+      const after = clamp((u - 0.65) / 0.34);
+      drawFlat(top, { at, project, top: 70, bottom: 790, momentOf: () => current, after: () => after, peak, colors, drift: now, only: meal, squeeze });
+    } else {
+      // The chickpeas carry on in the background, fermenting, while the bread makes its way down.
+      drawFlat(top, {
+        at, project, top: 70, bottom: 790, peak, colors, drift: now, bread: true, squeeze, dim: 'whole',
+        titles: { whole: 'חומוס', milled: 'לחם לבן' },
+        momentOf: (id) => (id === 'whole' ? momentAt(runs.whole, 480) : current),
+        after: (id) => (id === 'whole' ? 0.6 * u : 0.45 * clamp((u - 0.8) / 0.18)),
+      });
     }
+    body.style.opacity = String(1 - flatness(at));
   }
 
   // The renderer takes it frame by frame. Otherwise it plays.

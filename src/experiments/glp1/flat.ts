@@ -7,6 +7,7 @@ import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMateria
 import { GUT_START, gutAt, scatter, type Layer } from '../../torso';
 import { alongOf, awake, glowAt, wallBroken, wander } from './bits';
 import type { Palette } from './colors';
+import { fermenting, later, stooling } from './later';
 import { ENERGY, LENGTH, DUODENUM, MEALS, lCells, type MealId, type Moment } from './sim';
 
 const [, STOMACH, DUO, SMALL, COLON, END] = GUT_START;
@@ -100,12 +101,12 @@ const GRAINS = [[0, 0.02], [-0.21, -0.16], [0.2, 0.17], [0.2, -0.15], [-0.2, 0.1
  */
 /** A crumb of white bread: soft, with no walls, and gone as it is taken up. */
 function crumb(pen: CanvasRenderingContext2D, x: number, y: number, size: number, turn: number, inside: number, colors: Palette) {
-  if (inside <= 0.02) return;
   pen.save();
   pen.translate(x, y);
   pen.rotate(turn);
   pen.fillStyle = colors.bread;
-  const r = size * 0.5 * Math.sqrt(inside);
+  // Never quite nothing: a fleck of what is not taken up travels on.
+  const r = size * 0.5 * Math.sqrt(Math.max(inside, 0.13));
   for (const [a, b, c] of [[0, 0, 0.8], [0.55, 0.15, 0.55], [-0.45, 0.35, 0.5], [-0.15, -0.55, 0.45]]) {
     pen.beginPath();
     pen.arc(a * r, b * r, c * r, 0, 2 * Math.PI);
@@ -192,13 +193,21 @@ let aside: HTMLCanvasElement | undefined;
 /** `after` runs from 0 to 1 over the day or two that follow, as what is left turns to stool. */
 function gut(screen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, after: number, colors: Palette, drift: number, unit: number, bread = false) {
   let pen = screen;
+  const stool = stooling(after), days = fermenting(after);
+  moment = later(moment, days);
+  /** How lively the fermenting is: it builds, and dies down toward the end. */
+  const lively = ease(4 * days) * (1 - 0.5 * ease((days - 0.6) / 0.4)) * (1 - stool);
+  const inColon = moment.portions.filter((p) => p.x > LENGTH);
   const lit = (s: Sample) => {
     if (s.along < DUO) return 0;
     // Steepened, so that the few L cells high up show far less than the many low down. A slow wave runs along.
     const x = metersAt(s.along);
     // The few high up still answer early, so they never stay dark while food is there.
     const answer = Math.max(glowAt(moment, x) ** 1.5, (bread ? 0.6 : 0.4) * awake(moment, x));
-    return (1 - after) * answer * (0.88 + 0.12 * Math.sin(3 * drift - s.along / 30));
+    // What microbes make of fibre also calls on L cells, for hours, the more the more they have to work on.
+    const near = s.along < COLON ? 0 : Math.min(1, inColon.reduce((sum, p) => sum + Math.exp(-(((p.x - x) / 0.4) ** 2)), 0) / 6);
+    const fed = near * lively * (bread ? 0.1 : meal === 'whole' ? 0.75 : 0.3);
+    return (1 - stool) * Math.max(answer, fed) * (0.88 + 0.12 * Math.sin(3 * drift - s.along / 30));
   };
 
   /** The food, each piece with where along the gut it is, so that what passes over that stretch hides it. */
@@ -222,9 +231,9 @@ function gut(screen: CanvasRenderingContext2D, sections: Section[], meal: MealId
     const size = (meal === 'whole' ? 14 : 11) * unit * Math.min(1, p.share);
     food.push({
       // In the end it all moves on toward the way out, what got furthest first.
-      along: mix2(Math.min(END - 8, alongOf(p.x)), END - 30 - 300 * (p.id / last), ease(1.5 * after)),
+      along: mix2(Math.min(END - 8, alongOf(p.x)), END - 30 - 300 * (p.id / last), ease(1.5 * stool)),
       show: (x, y, r) => {
-        const there = 1 - ease((after - 0.4) / 0.4);
+        const there = 1 - ease((stool - 0.4) / 0.4);
         if (!there) return;
         const solid = pen.globalAlpha;
         pen.globalAlpha = solid * there;
@@ -234,15 +243,18 @@ function gut(screen: CanvasRenderingContext2D, sections: Section[], meal: MealId
         else plantCell(pen, cx, cy, size, p.id + 0.6 * wander(13, p.id, 0.4 * drift), inside, broken, meal, colors);
         // Fibre alone feeds a few. The starch that a whole cell still carries feeds more.
         // Every other one of those drawn has company, so that the cells stay in view.
-        if (!bread && p.x > LENGTH && p.id % 4 === 0) ferment(pen, cx, cy, unit, p.id, 1 + Math.round(Math.min(1, (8 * energy) / full)), Math.min(1, (p.x - LENGTH) / 0.4), colors, drift);
+        // As the hours go by the bacteria multiply, around more of the cells.
+        const company = p.id % 4 === 0 ? 1 : p.id % 8 === 2 ? ease(3 * days) : 0;
+        const many = 1 + Math.round(Math.min(1, (8 * energy) / full) + (meal === 'whole' ? 1 : 0) * lively);
+        if (!bread && p.x > LENGTH && company) ferment(pen, cx, cy, unit, p.id, many, company * Math.min(1, (p.x - LENGTH) / 0.4), colors, drift);
         pen.globalAlpha = solid;
       },
     });
   }
 
   // Water is drawn out, and what is left is pressed together: fibre, and very many bacteria.
-  const stool = ease((after - 0.3) / 0.6);
-  const length = (meal === 'whole' ? 330 : 260) * stool;
+  const formed = ease((stool - 0.3) / 0.6);
+  const length = (meal === 'whole' ? 330 : 260) * formed;
   for (let n = 0; n * 13 < length; n++) {
     const along = END - 24 - n * 13;
     food.push({
@@ -342,7 +354,11 @@ export interface FlatFrame {
   top: number; bottom: number;
   momentOf: (meal: MealId) => Moment;
   /** From 0 to 1 over the day or two after the hours that are followed. */
-  after: number;
+  after: (meal: MealId) => number;
+  /** Titles to draw in place of the meals' names, without the bars. */
+  titles?: Record<MealId, string>;
+  /** A meal that carries on in the background, drawn faintly. */
+  dim?: MealId;
   /** The most GLP-1 either meal reaches, which fills a bar. */
   peak: number;
   colors: Palette;
@@ -355,7 +371,7 @@ export interface FlatFrame {
   squeeze?: number;
 }
 
-export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, after, peak, colors, drift, only, bread, squeeze }: FlatFrame) {
+export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, momentOf, after, peak, colors, drift, only, bread, squeeze, titles, dim }: FlatFrame) {
   const ratio = devicePixelRatio, width = canvas.clientWidth, height = canvas.clientHeight;
   if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
   if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
@@ -375,14 +391,14 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
   /** Pixels for one unit of line and cell, from how big the body is on screen. */
   const unit = (right - left) / 230;
   const split = ease((at - 0.6) / 0.4);
-  const names = only ? 0 : 26, bars = only ? 0 : 34;
+  const names = only ? 0 : 26, bars = only || titles ? 0 : 34;
   const half = only ? width : Math.min(width, 620) / 2;
   const scale = Math.min((half - 8) / (right - left), (bottom - top - names - bars) / (low - high));
   const tall = (low - high) * scale;
   const y = top + names + Math.max(0, (bottom - top - names - bars - tall) / 2);
 
   (only ? [only] : (['whole', 'milled'] as const)).forEach((meal, i) => {
-    const shows = i ? split : show;
+    const shows = (i ? split : show) * (meal === dim ? 0.4 : 1);
     if (!shows) return;
     // Both start where the body's gut is, and move apart to their own halves.
     const centre = only ? width / 2 : width / 2 + (i ? half : -half) / 2;
@@ -393,7 +409,7 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     pen.globalAlpha = shows;
     pen.translate(dx, dy);
     pen.scale(s, s);
-    gut(pen, sections, meal, moment, after, colors, drift, unit, bread);
+    gut(pen, sections, meal, moment, after(meal), colors, drift, unit, bread && (meal === 'milled' || !!only));
     pen.restore();
     if (only) return;
 
@@ -401,7 +417,8 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     pen.fillStyle = colors.ink;
     pen.textAlign = 'center';
     pen.font = '600 15px system-ui, sans-serif';
-    pen.fillText(MEALS[meal].name, centre, y - 10);
+    pen.fillText(titles?.[meal] ?? MEALS[meal].name, centre, y - 10);
+    if (titles) return;
     // How much GLP-1 is about, against the most that either meal reaches.
     const long = half - 36, x = centre - long / 2;
     pen.font = '11px system-ui, sans-serif';
@@ -410,7 +427,7 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     pen.fillRect(x, y + tall + 8, long, 8);
     pen.globalAlpha = split;
     pen.fillStyle = colors.awake;
-    pen.fillRect(x, y + tall + 8, long * Math.min(1, ((1 - after) * moment.glp1) / peak), 8);
+    pen.fillRect(x, y + tall + 8, long * Math.min(1, ((1 - stooling(after(meal))) * later(moment, fermenting(after(meal))).glp1) / peak), 8);
   });
   pen.globalAlpha = 1;
 }

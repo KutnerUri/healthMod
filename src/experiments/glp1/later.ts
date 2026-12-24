@@ -1,0 +1,36 @@
+/**
+ * The day or so after the simulated hours, when what is left sits in the large intestine and ferments. An
+ * illustration that carries the last moment on, not a simulation.
+ */
+import { LENGTH, type Moment } from './sim';
+
+/** `after` runs from 0 to 1 over hours 8 to 48. Fermenting comes first, and then stool. */
+export const HOURS_AFTER = 40;
+const STOOL_FROM = 0.7;
+
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+export const fermenting = (after: number) => clamp(after / STOOL_FROM);
+export const stooling = (after: number) => clamp((after - STOOL_FROM) / (1 - STOOL_FROM));
+
+/** `u` is how far the fermenting has come. */
+export function later(moment: Moment, u: number): Moment {
+  if (u <= 0) return moment;
+  const last = moment.portions.reduce((most, p) => Math.max(most, p.id), 1);
+  return {
+    ...moment,
+    stomach: 0,
+    glp1: moment.glp1 * (1 - 0.6 * u),
+    portions: moment.portions.map((p) => {
+      // Whatever had not arrived does so first. Then it all creeps on, what left the stomach first in front.
+      const place = LENGTH + 0.2 + 3.4 * (1 - p.id / last);
+      const arrived = p.x + Math.max(0, place - p.x) * clamp(3 * u);
+      return { ...p, x: arrived + 0.8 * u, free: p.free * (1 - u), locked: p.locked * (1 - u), fibre: p.fibre * (1 - 0.75 * u) };
+    }),
+  };
+}
+
+/** About when, in words. */
+export function laterWords(after: number) {
+  if (after >= STOOL_FROM) return '1–2 days later';
+  return `About ${4 * Math.round((8 + HOURS_AFTER * after) / 4)} hours later`;
+}

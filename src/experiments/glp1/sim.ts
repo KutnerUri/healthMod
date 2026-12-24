@@ -51,7 +51,9 @@ export interface Moment {
 }
 
 /** The way down slows toward the end. In meters per minute. */
-const speedAt = (x: number) => 0.035 - 0.022 * Math.min(1, x / LENGTH);
+const speedAt = (x: number) => (x > LENGTH - WAITS_IN && x <= LENGTH ? 0.005 : 0.035 - 0.022 * Math.min(1, x / LENGTH));
+/** The last stretch, where contents wait at the valve before they pass into the large intestine. */
+const WAITS_IN = 0.5;
 /** How strongly L cells answer to what is taken up at `x`. Few at the top, many at the bottom. */
 export const lCells = (x: number) => 0.2 + 0.8 * Math.min(1, x / LENGTH) ** 2;
 
