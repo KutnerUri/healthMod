@@ -1,9 +1,9 @@
 import { Explorer } from '../../explorer/explorer';
 import {
-  AXES, PART_IDS, SHOTS, StomachContents, axisOf, depthAt, heightsOf, levelAt, middleOf, mountTorso, partOf, styleOf,
+  AXES, PART_IDS, SHOTS, StomachContents, airLayer, axisOf, bloodLayer, depthAt, foodLayer, heightsOf, levelAt, middleOf, mountTorso, partOf, styleOf, urineLayer,
   type PartId, type Shot, type View, type ViewState,
 } from '../../torso';
-import { GUIDES, GUIDE_FOR, LOOKS, OPENINGS, START, type GuideId, type Step } from './tour';
+import { GUIDES, GUIDE_FOR, LOOKS, START, type GuideId, type Step } from './tour';
 
 /** What the ends of the slider mean: [bottom, top]. */
 const CUT_WORDS = { side: ['right', 'left'], front: ['back', 'front'], top: ['hips', 'neck'] } as const;
@@ -34,7 +34,6 @@ const startOf = (view: View) => {
 const pose = ({ view, cut = startOf(view), skin = GLASS }: Step) => ({ view, cut, skin });
 
 export async function start() {
-  const contents = new StomachContents();
   let step = START;
   /** What the step or the visitor asked for, before `picked` and `ribs`. */
   let state: ViewState = { ...pose(START), names: true, hidden: new Set(HIDDEN_AT_FIRST), selected: [] };
@@ -69,10 +68,9 @@ export async function start() {
   function goTo(next: Step, atOnce: boolean) {
     step = next;
     picked = undefined;
-    const { view, selected = [], without = [], clear = [], fed, shot = SHOTS[view] } = next;
+    const { view, selected = [], without = [], clear = [], motions, layers, marks, shot = SHOTS[view] } = next;
     update({
-      ...pose(next), selected, hidden: new Set([...HIDDEN_AT_FIRST, ...without]),
-      ...(fed ? { clear: ['stomach'], marks: OPENINGS, layers: [contents.id] } : { clear, marks: undefined, layers: undefined }),
+      ...pose(next), selected, clear, motions, layers, marks, hidden: new Set([...HIDDEN_AT_FIRST, ...without]),
     }, { animate: !atOnce, shot });
   }
 
@@ -98,7 +96,7 @@ export async function start() {
       const [low, high] = axis ? CUT_WORDS[axis] : ['clear', 'skin'];
       const level = axis === 'top' && cut !== wanted.cut ? `Cut level with ${levelAt(cut)}.` : undefined;
       return {
-        view, hidden: now.hidden, selected: now.selected, toggles: { names },
+        view, hidden: now.hidden, selected: now.selected, toggles: { names, moves: !state.paused },
         isMoved: view !== wanted.view || cut !== wanted.cut || skin !== wanted.skin,
         slider: axis
           ? { min: AXES[axis].min, max: AXES[axis].max, step: 0.5, value: cut, low, high, label: 'Move the cut' }
@@ -125,7 +123,7 @@ export async function start() {
       update();
     },
     onSlide: (value) => update(axisOf(state.view) ? { cut: value } : { skin: value }, { animate: false }),
-    onToggle: () => update({ names: !state.names }),
+    onToggle: (id) => update(id === 'moves' ? { paused: !state.paused } : { names: !state.names }),
     onSet(_, value) {
       ribs = value as Ribs;
       // A cut goes through the ribs like through everything else.
@@ -148,7 +146,7 @@ export async function start() {
   explorer.labels.classList.add('torso-labels');
 
   const viewer = await mountTorso({
-    canvas: explorer.canvas, labels: explorer.labels, layers: [contents],
+    canvas: explorer.canvas, labels: explorer.labels, layers: [new StomachContents(), airLayer(), bloodLayer(), foodLayer(), urineLayer()],
     insets: () => explorer.insets(),
     onPick: (part) => explorer.pick(part),
     onTurn(from, byVisitor) {

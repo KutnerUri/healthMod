@@ -168,3 +168,21 @@ The gut guide counts the liver, gallbladder and pancreas as helpers of digestion
 [spleen-job]: https://www.merckmanuals.com/home/blood-disorders/spleen-disorders/overview-of-the-spleen
 [lungs]: https://med.libretexts.org/Bookshelves/Anatomy_and_Physiology/Human_Anatomy_(OERI)/20%3A_Respiratory_System/20.03%3A_The_Lungs
 [vertebrae]: https://doi.org/10.1038/s41598-025-05091-0
+
+## What the organs do
+
+The guides are about what each organ does. Only the kidney guide is about where it is, because that was the question.
+
+| Claim | Number | Source |
+| --- | --- | --- |
+| The diaphragm in a calm breath, and a deep one | about 2.3 cm and 5.5 cm; the model uses 2 cm | [Ultrasound of 210 adults](https://pubmed.ncbi.nlm.nih.gov/19017880/) |
+| Waves in the stomach | about 3 a minute; bits must be smaller than 1 to 2 mm | [Colorado State University](https://vivo.colostate.edu/hbooks/pathphys/digestion/stomach/motility.html) |
+| The whole trip through the gut | median 28 hours in one study, 10 to 73 | [Live Science](https://www.livescience.com/health/food-diet/how-long-does-it-take-to-digest-food) |
+| What takes up food, and what takes up water | small intestine, large intestine | [NIDDK](https://www.niddk.nih.gov/health-information/digestive-diseases/digestive-system-how-it-works) |
+| Heartbeats a day | about 100,000 | [Cleveland Clinic](https://health.clevelandclinic.org/facts-about-the-heart) |
+| Filters in each kidney, urine a day | about a million; 1 to 2 quarts | [NIDDK](https://www.niddk.nih.gov/health-information/kidney-disease/kidneys-how-they-work) |
+| Blood from the gut passes the liver first | | [Johns Hopkins](https://www.hopkinsmedicine.org/health/conditions-and-diseases/liver-anatomy-and-functions) |
+| Air sacs | 300 to 480 million, so "hundreds of millions" | [OpenStax](https://openstax.org/books/biology-2e/pages/39-2-gas-exchange-across-respiratory-surfaces) |
+
+Not measured, only chosen to look right: how far the belly and ribs move out (up to 1.5 cm), how deep the squeezes are,
+and all speeds in the gut, which are much faster than real ones.

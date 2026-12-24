@@ -19,25 +19,31 @@ const sources = [
   ['https://med.libretexts.org/Bookshelves/Anatomy_and_Physiology/Human_Anatomy_(OERI)/20%3A_Respiratory_System/20.03%3A_The_Lungs', 'Human Anatomy, the lungs'],
   ['https://www.merckmanuals.com/home/blood-disorders/spleen-disorders/overview-of-the-spleen', 'What the spleen does, Merck Manual'],
   ['https://humananatomy.host.dartmouth.edu/BHA/public_html/part_5/chapter_29.html', 'Basic Human Anatomy, the kidneys'],
+  ['https://pubmed.ncbi.nlm.nih.gov/19017880/', 'How far the diaphragm moves, ultrasound of 210 adults'],
+  ['https://www.niddk.nih.gov/health-information/digestive-diseases/digestive-system-how-it-works', 'How the digestive system works, NIDDK'],
+  ['https://vivo.colostate.edu/hbooks/pathphys/digestion/stomach/motility.html', 'How the stomach mixes and empties, Colorado State University'],
+  ['https://www.niddk.nih.gov/health-information/kidney-disease/kidneys-how-they-work', 'How kidneys work, NIDDK'],
+  ['https://www.hopkinsmedicine.org/health/conditions-and-diseases/liver-anatomy-and-functions', 'What the liver does, Johns Hopkins Medicine'],
+  ['https://health.clevelandclinic.org/facts-about-the-heart', 'Facts about the heart, Cleveland Clinic'],
 ] as const;
 ---
 
-<Base title="Where the organs sit" description="Turn, cut and look through a 3D model of the torso. See how deep the kidneys are, and what is in front of them.">
+<Base title="Inside the body" description="Turn, cut and look through a 3D model of the torso. See how you breathe, what happens to food, and where the kidneys are.">
   <Explorer
-    title="Where the organs sit"
+    title="Inside the body"
     label="3D model of the organs in the torso. Arrow keys turn it, plus and minus zoom."
     views={[['whole', 'Front'], ['behind', 'Back'], ['side', 'Side cut'], ['front', 'Front cut'], ['top', 'Top cut']]}
     start="All organs"
     guides={[
-      ['heart', 'Heart', 'Middle of the chest', partOf('heart').color],
-      ['lungs', 'Lungs', 'Around the heart', partOf('lungs').color],
-      ['gut', 'Stomach & gut', 'The path of food', partOf('stomach').color],
-      ['liver', 'Liver', 'Upper right', partOf('liver').color],
-      ['kidneys', 'Kidneys', 'At the back', partOf('leftKidney').color],
+      ['heart', 'Heart', 'The pump', partOf('heart').color],
+      ['lungs', 'Lungs', 'How you breathe', partOf('lungs').color],
+      ['gut', 'Stomach & gut', 'What happens to food', partOf('stomach').color],
+      ['liver', 'Liver', 'The storeroom', partOf('liver').color],
+      ['kidneys', 'Kidneys', 'Where, and what for', partOf('leftKidney').color],
       ['levels', 'Top to bottom', 'Level by level'],
     ]}
     menu="Ribs & parts"
-    toggles={[['names', 'Labels']]}
+    toggles={[['names', 'Labels'], ['moves', 'Movement']]}
     settings={[['ribs', 'Ribs', [['solid', 'Solid'], ['glass', 'See-through'], ['off', 'Off']]]]}
     sources={sources}
     disclaimer="A simplified model for intuition, not medical advice. Real bodies vary, and organs move as you breathe and change position."

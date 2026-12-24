@@ -1,5 +1,5 @@
 import type { Card } from '../../explorer/explorer';
-import type { Mark, PartId, Shot, View } from '../../torso';
+import type { Mark, Motion, PartId, Shot, View } from '../../torso';
 
 /** One picture with a few short sentences. */
 export interface Step extends Card {
@@ -11,8 +11,11 @@ export interface Step extends Card {
   without?: readonly PartId[];
   /** Parts to see into. */
   clear?: readonly PartId[];
-  /** Shows the stomach with something in it. */
-  fed?: boolean;
+  /** What moves by itself. */
+  motions?: readonly Motion[];
+  /** What moves through the organs: `air`, `blood`, `food`, `urine` or `stomach contents`. */
+  layers?: readonly string[];
+  marks?: readonly Mark[];
   shot?: Shot;
 }
 
@@ -22,184 +25,203 @@ const KIDNEYS = ['leftKidney', 'rightKidney'] as const satisfies readonly PartId
 const UNDER_THE_DOME = ['ribs', 'lungs', 'diaphragm'] as const satisfies readonly PartId[];
 /** Leaves the stomach in view, with the liver and heart to show which way is which. */
 const AROUND_THE_STOMACH = [...UNDER_THE_DOME, 'spine', 'aorta', 'cava', 'windpipe', 'pancreas', 'smallIntestine', 'colon', ...KIDNEYS] as const satisfies readonly PartId[];
+const THE_GUT = ['stomach', 'smallIntestine', 'colon'] as const satisfies readonly PartId[];
+const BEFORE_THE_GUT = [...UNDER_THE_DOME, 'liver', 'gallbladder', 'heart'] as const satisfies readonly PartId[];
 
 /** Names the ways in and out of the stomach, while it has something in it. */
-export const OPENINGS: readonly Mark[] = [{ text: 'Food pipe', at: [7, 165, 6] }, { text: 'Way in', at: [23, 115, 24] }, { text: 'Way out', at: [-18, 34, 74] }];
+const OPENINGS: readonly Mark[] = [{ text: 'Food pipe', at: [7, 165, 6] }, { text: 'Way in', at: [23, 115, 24] }, { text: 'Way out', at: [-18, 34, 74] }];
+const LYING: Pick<Step, 'view' | 'selected' | 'without' | 'clear' | 'layers' | 'marks'> = {
+  view: 'whole', selected: ['stomach'], without: AROUND_THE_STOMACH, clear: ['stomach'], layers: ['stomach contents'], marks: OPENINGS,
+};
 
 const HEART: readonly Step[] = [
   {
     title: 'In the middle, leaning left',
     look: 'The lungs are left out. Their left is on your right.',
-    text: 'The heart sits behind the breastbone. Its tip points left and forward.',
-    note: 'That is why people say it is on the left.',
-    view: 'whole', selected: ['heart'], without: ['lungs'],
+    text: 'The heart sits behind the breastbone, about as big as a fist. Only its tip points to the left.',
+    note: 'That is where you feel it beat, so it seems to be on the left.',
+    view: 'whole', selected: ['heart'], without: ['lungs'], motions: ['heartbeat'],
     shot: { from: [0.25, 0.1, 1], target: [0, 190, 10], radius: 200 },
   },
   {
-    title: 'Between the lungs',
-    look: 'The ribs are left out.',
-    text: 'The lungs wrap around it from both sides.',
-    note: 'The left one has a notch that leaves part of the heart uncovered.',
-    view: 'whole', selected: ['lungs', 'heart'], without: ['ribs'],
-    shot: { from: [0.25, 0.1, 1], target: [0, 190, 10], radius: 200 },
+    title: 'It beats 100,000 times a day',
+    look: 'Closer, with the ribs left out.',
+    text: 'The upper rooms squeeze first and fill the lower ones. Then the lower ones squeeze and push the blood out.',
+    note: 'Between beats it rests for a moment and fills up again.',
+    view: 'whole', selected: ['heart'], clear: ['aorta', 'cava'], without: ['lungs', 'ribs', 'windpipe'], motions: ['heartbeat'],
+    shot: { from: [0.3, 0.1, 1], target: [10, 195, 30], radius: 105 },
   },
   {
-    title: 'Close to the front',
-    look: 'Cut across the chest, seen from above.',
-    text: 'Only the breastbone, the ribs and some muscle lie in front of the heart.',
-    note: 'Behind it are the food pipe, the aorta and the spine.',
-    view: 'top', cut: 178, selected: ['heart'],
-    shot: { from: [0.22, 1, 0.72], target: [0, 165, 10], radius: 200 },
-  },
-  {
-    title: 'Resting on the diaphragm',
-    text: 'The heart sits on the dome of muscle that you breathe with.',
-    note: 'So it moves down a little with every breath in.',
-    view: 'front', cut: 45, selected: ['heart', 'diaphragm'],
-    shot: { from: [-0.3, 0.14, 1], target: [0, 150, 0], radius: 190 },
-  },
-  {
-    title: 'The two big pipes',
-    text: 'The aorta, red, carries blood away from the heart. The vena cava, blue, brings it back.',
-    note: 'Both run down the front of the spine, side by side.',
-    view: 'whole', selected: ['aorta', 'cava', 'heart'], without: ['ribs', 'lungs'],
+    title: 'Out through red, back through blue',
+    look: 'The big vessels are see-through.',
+    text: 'The aorta carries fresh blood out to the body. The vena cava brings the used blood back.',
+    note: 'All of your blood makes the round trip in about a minute.',
+    view: 'whole', selected: ['aorta', 'cava', 'heart'], clear: ['aorta', 'cava'], without: ['ribs', 'lungs'], motions: ['heartbeat'], layers: ['blood'],
     shot: { from: [0.25, 0.08, 1], target: [0, 70, 10], radius: 260 },
+  },
+  {
+    title: 'Two pumps in one',
+    look: 'The lungs are see-through. Their left is on your right.',
+    text: 'The right half sends used blood to the lungs, to pick up oxygen. The left half sends it on to everything else.',
+    note: 'The left half pushes harder, so its wall is thicker.',
+    view: 'whole', selected: ['heart', 'lungs'], clear: ['lungs'], without: ['ribs'], motions: ['heartbeat', 'breathing'], layers: ['air'],
+    shot: { from: [0.25, 0.1, 1], target: [0, 190, 10], radius: 185 },
   },
 ];
 
 const LUNGS: readonly Step[] = [
   {
-    title: 'From the collarbones down',
-    text: 'The lungs fill most of the chest. Their tops reach just above the collarbones.',
-    view: 'whole', selected: ['lungs'],
-    shot: { from: [0.25, 0.1, 1], target: [0, 190, 10], radius: 200 },
+    title: 'Breathe in',
+    look: 'The ribs are see-through.',
+    text: 'The lungs have no muscle to breathe with. They fill because the space around them gets bigger.',
+    note: 'Try to breathe along with the picture.',
+    view: 'whole', selected: ['lungs', 'diaphragm'], clear: ['ribs'], motions: ['breathing'],
+    shot: { from: [0.3, 0.05, 1], target: [0, 170, 10], radius: 215 },
+  },
+  {
+    title: 'The diaphragm does most of the work',
+    look: 'Front half cut away. Watch the red dome.',
+    text: 'It is a dome of muscle under the lungs. When it tightens it moves down, and air flows in.',
+    note: 'In a calm breath it moves 1 to 2 cm. In a deep one, 5 cm or more.',
+    view: 'front', cut: 30, selected: ['diaphragm', 'lungs'], motions: ['breathing'],
+    shot: { from: [-0.3, 0.1, 1], target: [0, 140, 0], radius: 210 },
+  },
+  {
+    title: 'Why your belly moves',
+    look: 'From their right side. The front is on your right.',
+    text: 'The diaphragm pushes the liver, stomach and intestines down. They have nowhere to go but forward.',
+    note: 'So a belly that rises means the diaphragm is working. No air goes into it.',
+    view: 'side', cut: -40, selected: ['diaphragm', 'liver'], motions: ['breathing'],
+    shot: { from: [-1, 0.06, 0.25], target: [0, 70, 15], radius: 235 },
+  },
+  {
+    title: 'Air in, air out',
+    look: 'The lungs are see-through, and the heart is left out.',
+    text: 'The windpipe splits in two behind the heart, and then about twenty more times inside the lungs.',
+    note: 'At the ends are hundreds of millions of tiny sacs, where oxygen enters the blood.',
+    view: 'whole', selected: ['windpipe', 'lungs'], clear: ['lungs', 'windpipe'], without: ['ribs', 'heart', 'aorta', 'cava'], motions: ['breathing'], layers: ['air'],
+    shot: { from: [0.3, 0.05, 1], target: [0, 205, 10], radius: 185 },
   },
   {
     title: 'The left one makes room',
     look: 'The ribs are left out.',
     text: 'The left lung is smaller and has a notch, because the heart takes up space there.',
     note: 'The right one has three parts, called lobes. The left has two.',
-    view: 'whole', selected: ['lungs', 'heart'], without: ['ribs'],
+    view: 'whole', selected: ['lungs', 'heart'], without: ['ribs'], motions: ['breathing', 'heartbeat'],
     shot: { from: [0.45, 0.1, 1], target: [10, 190, 10], radius: 185 },
-  },
-  {
-    title: 'Lower at the back',
-    text: 'At the back the lungs reach much further down, close to the tops of the kidneys.',
-    note: 'That is about T12, the last vertebra that carries ribs.',
-    view: 'behind', selected: ['lungs', ...KIDNEYS], clear: ['ribs'],
-    shot: { from: [0.2, 0.12, -1], target: [0, 140, 0], radius: 240 },
-  },
-  {
-    title: 'One pipe in, two branches',
-    look: 'Closer, with the lungs see-through and the heart left out.',
-    text: 'The windpipe comes down the middle. Behind the heart it splits, one branch for each lung.',
-    note: 'The food pipe runs right behind it.',
-    view: 'whole', selected: ['windpipe', 'lungs'], clear: ['lungs'], without: ['ribs', 'heart', 'aorta', 'cava'],
-    shot: { from: [0.3, 0.1, 1], target: [0, 215, 10], radius: 190 },
-  },
-  {
-    title: 'What pulls the air in',
-    text: 'The diaphragm, the dome under the lungs, does most of the work. When it tightens it flattens, and that pulls air in.',
-    note: 'Lungs have no muscle to breathe with.',
-    view: 'front', cut: 30, selected: ['diaphragm', 'lungs'],
-    shot: { from: [-0.3, 0.14, 1], target: [0, 170, 0], radius: 210 },
   },
 ];
 
-const GUT_TOUR: readonly Step[] = [
+const DIGESTION: readonly Step[] = [
   {
     title: 'One long tube',
-    look: 'Everything in front of the gut is left out.',
-    text: 'Food goes from the food pipe to the stomach, through the small intestine, and around the large one.',
-    note: 'It is one tube, from end to end.',
-    view: 'whole', selected: ['stomach', 'smallIntestine', 'colon'], without: [...UNDER_THE_DOME, 'liver', 'gallbladder', 'heart'],
-    shot: { from: [0.2, 0.08, 1], target: [0, 20, 20], radius: 260 },
+    look: 'The gut is see-through, and everything in front of it is left out.',
+    text: 'From the throat to the end, food stays inside one tube. Its wall squeezes in waves and pushes the food along.',
+    note: 'Sped up a lot. The whole trip usually takes a day or two.',
+    view: 'whole', selected: THE_GUT, clear: THE_GUT, without: BEFORE_THE_GUT, motions: ['digestion'], layers: ['food'],
+    shot: { from: [0.2, 0.08, 1], target: [0, 60, 20], radius: 285 },
   },
   {
-    title: 'The helpers, and a neighbor',
-    look: 'The stomach is see-through.',
-    text: 'The liver, gallbladder and pancreas are not on the way. They add juices that break food down.',
-    note: 'The spleen, purple, only lives next door. It cleans blood and helps fight infection.',
-    view: 'whole', selected: ['liver', 'gallbladder', 'pancreas', 'spleen'], clear: ['stomach'], without: [...UNDER_THE_DOME, 'colon'],
-    shot: { from: [0.2, 0.1, 1], target: [0, 60, 10], radius: 185 },
+    title: 'Swallowed, not dropped',
+    look: 'Closer: the food pipe, in front of the spine.',
+    text: 'A ring of muscle closes behind each mouthful and pushes it down to the stomach.',
+    note: 'So you could even swallow while hanging upside down.',
+    view: 'whole', selected: ['stomach'], clear: ['stomach'], without: [...BEFORE_THE_GUT, 'aorta', 'cava', 'windpipe'], motions: ['digestion'], layers: ['food'],
+    shot: { from: [0.45, 0.05, 1], target: [10, 190, 10], radius: 130 },
   },
   {
-    title: 'Stomach left, liver right',
-    look: 'Their left is on your right.',
-    text: 'The stomach is bent like a croissant, or a hand making the phone sign. Its narrow end points right, at the liver.',
-    note: 'The gallbladder hangs below the liver, and the spleen is far back on the left.',
-    view: 'whole', selected: ['liver', 'gallbladder', 'stomach', 'spleen'], without: UNDER_THE_DOME,
-    shot: { from: [0.2, 0.1, 1], target: [0, 80, 10], radius: 185 },
+    title: 'The stomach is a mixer',
+    look: 'Closer: a see-through stomach.',
+    text: 'It churns food with acid until it is a thick soup. The waves get stronger toward the way out.',
+    note: 'About three waves a minute. Only bits smaller than 1 or 2 mm are let through.',
+    view: 'whole', selected: ['stomach'], clear: ['stomach'], without: [...BEFORE_THE_GUT, 'colon', 'pancreas'], motions: ['digestion'], layers: ['food'],
+    shot: { from: [0.15, 0.08, 1], target: [30, 62, 40], radius: 92 },
   },
   {
     title: 'Lying on your left side',
     look: 'The body lies on its left side.',
     text: 'What you ate settles in the wide end, below the way in from the food pipe.',
     note: 'In a study of people checked for reflux, acid that came up also cleared fastest on this side.',
-    view: 'whole', selected: ['stomach'], without: AROUND_THE_STOMACH, fed: true,
-    shot: { from: [0.05, 0.05, 1], target: [10, 95, 20], radius: 135, roll: 90 },
+    ...LYING, shot: { from: [0.05, 0.05, 1], target: [10, 95, 20], radius: 135, roll: 90 },
   },
   {
     title: 'Lying on your right side',
     look: 'The body lies on its right side.',
     text: 'Now the way in is at the bottom, and the contents press against it.',
     note: 'A ring of muscle normally holds it shut. If it lets some through, you may feel heartburn.',
-    view: 'whole', selected: ['stomach'], without: AROUND_THE_STOMACH, fed: true,
-    shot: { from: [0.05, 0.05, 1], target: [10, 95, 20], radius: 135, roll: -90 },
+    ...LYING, shot: { from: [0.05, 0.05, 1], target: [10, 95, 20], radius: 135, roll: -90 },
   },
   {
     title: 'The pancreas hides behind the stomach',
-    text: 'The pancreas lies across the two big vessels and the spine, with the stomach in front of it.',
-    note: 'Only the kidneys and the spine are further back.',
+    text: 'It sends a juice to the small intestine that breaks down starch, protein and fat.',
+    note: 'It also makes insulin, which lowers the sugar in your blood.',
     view: 'top', cut: 30, selected: ['pancreas'],
   },
   {
-    title: 'The intestines fill the rest',
-    text: 'The large intestine makes a frame, and the small one is folded up inside it.',
-    note: 'The bends of the frame lie in front of the kidneys.',
-    view: 'whole', selected: ['colon', 'smallIntestine'],
-    shot: { from: [0.2, 0.05, 1], target: [0, -50, 20], radius: 215 },
+    title: 'The helpers, and a neighbor',
+    look: 'The stomach is see-through.',
+    text: 'The liver, gallbladder and pancreas all send their juices into the same bend of the small intestine.',
+    note: 'The spleen, purple, only lives next door. It cleans blood and helps fight infection.',
+    view: 'whole', selected: ['liver', 'gallbladder', 'pancreas', 'spleen'], clear: ['stomach'], without: [...UNDER_THE_DOME, 'colon'],
+    shot: { from: [0.2, 0.1, 1], target: [0, 60, 10], radius: 185 },
+  },
+  {
+    title: 'Where food gets into you',
+    look: 'The small intestine is see-through. Yellow is what the blood takes up.',
+    text: 'The small intestine takes up most of what you eat. Sugar, protein and fat pass through its wall.',
+    note: 'The real one is several meters long and folded up much tighter.',
+    view: 'whole', selected: ['smallIntestine'], clear: ['smallIntestine'], without: [...BEFORE_THE_GUT, 'colon'], motions: ['digestion'], layers: ['food'],
+    shot: { from: [0.15, 0.05, 1], target: [0, -58, 50], radius: 125 },
+  },
+  {
+    title: 'Taking the water back',
+    look: 'The large intestine is see-through.',
+    text: 'The large intestine takes up water, so what is left gets thicker on its way around.',
+    note: 'Bacteria live here too, and eat the fiber that you cannot digest.',
+    view: 'whole', selected: ['colon'], clear: ['colon'], without: [...BEFORE_THE_GUT, 'smallIntestine', 'stomach'], motions: ['digestion'], layers: ['food'],
+    shot: { from: [0.2, 0.05, 1], target: [0, -85, 20], radius: 175 },
   },
 ];
 
 const LIVER: readonly Step[] = [
   {
-    title: 'Upper right, behind the ribs',
+    title: 'First stop for everything you eat',
     look: 'Their right is on your left.',
-    text: 'The liver is the largest organ inside you, about 1.5 kg.',
-    note: 'Almost all of it is behind the lower ribs, so you normally cannot feel it.',
-    view: 'whole', selected: ['liver'], clear: ['ribs'], without: ['lungs'],
-    shot: { from: [-0.25, 0.1, 1], target: [0, 90, 10], radius: 200 },
+    text: 'Blood from the stomach and intestines goes to the liver before it reaches the rest of the body.',
+    note: 'The liver keeps some of it, and breaks down things like alcohol.',
+    view: 'whole', selected: ['liver', 'smallIntestine'], clear: ['ribs', 'smallIntestine'], without: ['lungs', 'colon', 'diaphragm'], motions: ['digestion'], layers: ['food'],
+    shot: { from: [-0.15, 0.08, 1], target: [0, 40, 20], radius: 210 },
   },
   {
-    title: 'The floor of the chest is a dome',
-    text: 'The diaphragm bulges up into the ribs, with the liver right under it.',
-    note: 'So the liver, stomach and spleen, all belly organs, are behind your lower ribs.',
-    view: 'front', cut: 30, selected: ['diaphragm', 'liver'],
-    shot: { from: [-0.3, 0.14, 1], target: [0, 110, 0], radius: 190 },
+    title: 'It evens out your sugar',
+    look: 'Closer, with the ribs left out.',
+    text: 'After a meal the liver stores sugar. Between meals, and while you sleep, it lets it out again.',
+    note: 'It is the largest organ inside you, about 1.5 kg.',
+    view: 'whole', selected: ['liver', 'pancreas'], without: [...UNDER_THE_DOME, 'stomach', 'colon'],
+    shot: { from: [0.1, 0.1, 1], target: [-15, 60, 20], radius: 150 },
   },
   {
-    title: 'Stomach left, liver right',
-    look: 'Their left is on your right.',
-    text: 'The stomach is bent like a croissant, or a hand making the phone sign. Its narrow end points right, at the liver.',
-    note: 'The gallbladder hangs below the liver, and the spleen is far back on the left.',
-    view: 'whole', selected: ['liver', 'gallbladder', 'stomach', 'spleen'], without: UNDER_THE_DOME,
-    shot: { from: [0.2, 0.1, 1], target: [0, 80, 10], radius: 185 },
-  },
-  {
-    title: 'The gallbladder hangs below',
+    title: 'It makes bile, for fat',
     look: 'A little from below.',
-    text: 'The liver makes bile, which helps you digest fat. The gallbladder is a small bag that stores it.',
+    text: 'Bile breaks fat into tiny drops, a bit like dish soap. The gallbladder is a small bag that stores it.',
     note: 'It squeezes the bile out when you eat something fatty.',
     view: 'whole', selected: ['liver', 'gallbladder'], without: [...UNDER_THE_DOME, 'colon'],
     shot: { from: [-0.1, -0.35, 1], target: [-45, 25, 60], radius: 125 },
   },
   {
-    title: 'The big vein behind the liver',
+    title: 'It rides on your breath',
+    look: 'Front half cut away. Watch the liver move.',
+    text: 'The liver hangs right under the diaphragm, so it moves down with every breath in.',
+    note: 'That is why doctors ask you to breathe in when they feel for it below the ribs.',
+    view: 'front', cut: 30, selected: ['diaphragm', 'liver'], motions: ['breathing'],
+    shot: { from: [-0.3, 0.14, 1], target: [0, 110, 0], radius: 190 },
+  },
+  {
+    title: 'The big vein behind it',
     look: 'From the back, with the spine left out.',
     text: 'The vena cava brings blood from the legs and belly up to the heart. It lies in a deep groove in the liver.',
     note: 'Vena cava is Latin for hollow vein. In some people the liver wraps all the way around it.',
-    view: 'behind', selected: ['cava', 'liver'], without: ['spine', 'ribs', 'lungs', 'diaphragm'],
+    view: 'behind', selected: ['cava', 'liver'], clear: ['cava'], without: ['spine', 'ribs', 'lungs', 'diaphragm'], motions: ['heartbeat'], layers: ['blood'],
     shot: { from: [0.25, 0.15, -1], target: [-25, 75, 10], radius: 165 },
   },
 ];
@@ -225,14 +247,6 @@ const KIDNEYS_TOUR: readonly Step[] = [
     shot: { from: [0.3, 0.14, 1], target: [0, 10, 0], radius: 175 },
   },
   {
-    title: 'From T12 down to L3',
-    look: 'Closer, from the back.',
-    text: 'They start level with the last vertebra that carries ribs, and end about three below it.',
-    note: 'The right one usually sits a little lower, under the liver.',
-    view: 'behind', selected: KIDNEYS,
-    shot: { from: [0.12, 0.08, -1], target: [0, 20, 0], radius: 150 },
-  },
-  {
     title: 'What is in the way',
     look: 'Cut through the left kidney. The front is on your right.',
     text: 'Behind the kidney there is only muscle, fat and the last ribs.',
@@ -241,62 +255,71 @@ const KIDNEYS_TOUR: readonly Step[] = [
     shot: { from: [-1, 0.14, 0.42], target: [64, 30, 25], radius: 190 },
   },
   {
+    title: 'They clean your blood',
+    look: 'Closer. The vessels are see-through.',
+    text: 'Red blood flows in and blue flows out. On the way, the kidneys filter out waste and extra water.',
+    note: 'Each has about a million tiny filters, and they never stop.',
+    view: 'whole', selected: [...KIDNEYS, 'aorta', 'cava', 'ureters'], clear: ['aorta', 'cava', 'ureters'], without: ['ribs', 'stomach', 'pancreas', 'colon', 'smallIntestine', 'liver', 'gallbladder', 'spleen'], layers: ['urine'],
+    shot: { from: [0.25, 0.1, 1], target: [0, 5, 10], radius: 110 },
+  },
+  {
     title: 'Down to the bladder',
-    text: 'A thin tube runs from each kidney down the back of the belly and into the bladder.',
-    note: 'It is about 26 cm long.',
-    view: 'whole', selected: [...KIDNEYS, 'ureters', 'bladder'],
-    shot: { from: [0.35, 0.1, 1], target: [0, -60, 10], radius: 200 },
+    look: 'The tubes are see-through.',
+    text: 'Almost everything they filter goes back into the blood. Only 1 to 2 liters a day become urine.',
+    note: 'Two thin tubes, about 26 cm long, squeeze it down to the bladder.',
+    view: 'whole', selected: [...KIDNEYS, 'ureters', 'bladder'], clear: ['ureters'], without: ['smallIntestine', 'colon'], layers: ['urine'],
+    shot: { from: [0.35, 0.1, 1], target: [0, -80, 10], radius: 185 },
   },
 ];
 
 const LEVELS: readonly Step[] = [
   {
-    title: 'The chest: heart and lungs',
-    text: 'The lungs fill both sides, and the heart sits between them, leaning left.',
-    note: 'All of it is inside the ribs.',
-    view: 'whole', selected: ['lungs', 'heart'], clear: ['ribs'],
+    title: 'The chest: air and blood',
+    text: 'The lungs bring in oxygen. The heart, between them, sends it around.',
+    note: 'The ribs protect both, and move with every breath.',
+    view: 'whole', selected: ['lungs', 'heart'], clear: ['ribs'], motions: ['breathing', 'heartbeat'],
     shot: { from: [0.25, 0.1, 1], target: [0, 190, 10], radius: 200 },
   },
   {
     title: 'The floor: the diaphragm',
     look: 'The lungs are left out.',
-    text: 'A dome of muscle separates the chest from the belly.',
-    note: 'Its middle is high, so the ribs cover the top of the belly too.',
-    view: 'whole', selected: ['diaphragm'], clear: ['ribs'], without: ['lungs'],
+    text: 'A dome of muscle between the chest and the belly. You breathe with it.',
+    note: 'The food pipe and the big vessels pass through it.',
+    view: 'whole', selected: ['diaphragm'], clear: ['ribs'], without: ['lungs'], motions: ['breathing'],
     shot: { from: [0.25, 0.22, 1], target: [0, 110, 10], radius: 200 },
   },
   {
-    title: 'Just below: the upper belly',
+    title: 'The upper belly: the kitchen',
     look: 'Their left is on your right.',
-    text: 'The liver and gallbladder are on the right, the stomach and spleen on the left.',
-    note: 'The pancreas lies across, behind the stomach.',
-    view: 'whole', selected: ['liver', 'gallbladder', 'stomach', 'spleen', 'pancreas'], without: UNDER_THE_DOME,
+    text: 'The stomach breaks food down. The liver, gallbladder and pancreas add their juices.',
+    note: 'The spleen, purple, is here too, but it looks after the blood.',
+    view: 'whole', selected: ['liver', 'gallbladder', 'stomach', 'spleen', 'pancreas'], without: UNDER_THE_DOME, motions: ['digestion'],
     shot: { from: [0.2, 0.1, 1], target: [0, 70, 10], radius: 185 },
   },
   {
-    title: 'At the back: the kidneys',
-    text: 'Same height, but all the way at the back, beside the spine.',
-    note: 'The last ribs cover their tops.',
+    title: 'At the back: the filters',
+    text: 'The kidneys are at the same height, but all the way at the back. They clean the blood.',
     view: 'behind', selected: KIDNEYS,
     shot: { from: [0.2, 0.1, -1], target: [0, 30, 0], radius: 190 },
   },
   {
-    title: 'Below that: the intestines',
-    text: 'The large intestine makes a frame, and the small one is folded up inside it.',
-    view: 'whole', selected: ['colon', 'smallIntestine'],
+    title: 'The lower belly: taking it in',
+    look: 'The intestines are see-through.',
+    text: 'The small intestine takes up the food, and the large one around it takes up water.',
+    view: 'whole', selected: ['colon', 'smallIntestine'], clear: ['colon', 'smallIntestine'], motions: ['digestion'], layers: ['food'],
     shot: { from: [0.2, 0.05, 1], target: [0, -50, 20], radius: 200 },
   },
   {
     title: 'At the bottom: the bladder',
     look: 'The intestines are left out.',
-    text: 'The bladder is low in the pelvis, right behind the pubic bone.',
-    note: 'The ureters bring urine down to it from the kidneys.',
-    view: 'whole', selected: ['bladder', 'ureters', ...KIDNEYS], without: ['smallIntestine', 'colon'],
+    text: 'It stores what the kidneys filter out, low in the pelvis, right behind the pubic bone.',
+    note: 'As it fills, it rises toward the belly button.',
+    view: 'whole', selected: ['bladder', 'ureters', ...KIDNEYS], clear: ['ureters'], without: ['smallIntestine', 'colon'], layers: ['urine'],
     shot: { from: [0.35, 0.12, 1], target: [0, -110, 20], radius: 190 },
   },
 ];
 
-export const GUIDES = { heart: HEART, lungs: LUNGS, gut: GUT_TOUR, liver: LIVER, kidneys: KIDNEYS_TOUR, levels: LEVELS };
+export const GUIDES = { heart: HEART, lungs: LUNGS, gut: DIGESTION, liver: LIVER, kidneys: KIDNEYS_TOUR, levels: LEVELS };
 export type GuideId = keyof typeof GUIDES;
 
 /** Parts that open a guide when they are tapped on the start picture. */
@@ -306,9 +329,9 @@ export const GUIDE_FOR: Partial<Record<PartId, GuideId>> = {
 
 /** The first picture: a body everyone recognizes, from the front, with the organs you can choose. */
 export const START: Step = {
-  title: 'What do you want to find?',
+  title: 'What do you want to explore?',
   text: 'Pick one here, or tap an organ on the body.',
-  view: 'whole', selected: ['heart', 'lungs', 'stomach', 'liver', ...KIDNEYS], clear: ['lungs', 'ribs'], without: ['smallIntestine', 'colon'],
+  view: 'whole', selected: ['heart', 'lungs', 'stomach', 'liver', ...KIDNEYS], clear: ['lungs', 'ribs'], without: ['smallIntestine', 'colon'], motions: ['breathing', 'heartbeat'],
 };
 
 /** What each view shows, in one line. */
