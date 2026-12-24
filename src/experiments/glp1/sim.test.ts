@@ -31,8 +31,12 @@ describe('two meals of the same chickpeas', () => {
   });
   test('nothing passes the valve until it opens, and then a batch does', () => {
     const through = (t: number) => whole[t].portions.filter((p) => p.x > 6).length;
-    expect(through(359)).toBe(0);
-    expect(through(385)).toBeGreaterThan(20);
+    expect(through(299)).toBe(0);
+    expect(through(325)).toBeGreaterThan(10);
+  });
+  test('whole leaves the stomach more slowly', () => {
+    const half = (run: typeof whole) => run.findIndex((m) => m.stomach < 250);
+    expect(half(whole)).toBeGreaterThan(half(milled) + 15);
   });
   test('milled floods the blood faster', () => {
     expect(Math.max(...milled.map((m) => m.uptake))).toBeGreaterThan(Math.max(...whole.map((m) => m.uptake)));

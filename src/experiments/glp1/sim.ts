@@ -5,10 +5,15 @@
  */
 export type MealId = 'whole' | 'milled';
 
-/** `locked` is the share of the energy that starts inside intact plant cells. */
-export const MEALS: Record<MealId, { name: string; locked: number }> = {
-  whole: { name: 'Whole chickpeas', locked: 0.8 },
-  milled: { name: 'Milled chickpeas', locked: 0.08 },
+/**
+ * `locked` is the share of the energy that starts inside intact plant cells. `empties` is how readily it leaves the
+ * stomach, and `stool` is about how many hours after the meal it turns to stool: legumes empty more slowly from the
+ * stomach, and with more fibre the whole way through is a little shorter. The sizes are modest guesses in that
+ * direction, see ideas/glp1-satiety-reel.md.
+ */
+export const MEALS: Record<MealId, { name: string; locked: number; empties: number; stool: number }> = {
+  whole: { name: 'Whole chickpeas', locked: 0.8, empties: 0.8, stool: 36 },
+  milled: { name: 'Milled chickpeas', locked: 0.08, empties: 1.2, stool: 44 },
 };
 
 export const ENERGY = 500;
@@ -51,14 +56,16 @@ export interface Moment {
 }
 
 /** The way down slows toward the end. In meters per minute. */
-const speedAt = (x: number) => (x > LENGTH - WAITS_IN && x <= LENGTH ? 0.005 : 0.035 - 0.022 * Math.min(1, x / LENGTH));
+const speedAt = (x: number) => (x > LENGTH ? IN_COLON : x > LENGTH - WAITS_IN ? 0.005 : 0.035 - 0.022 * Math.min(1, x / LENGTH));
+/** The large intestine takes a day or so, so within these hours little gets far along it. */
+const IN_COLON = 0.0025;
 /** The last stretch, where contents wait at the valve before they pass into the large intestine. */
 const WAITS_IN = 0.5;
 /**
  * The valve lets through what has gathered in batches: first this long after the meal, then this often, for this
  * long. The times are an illustration.
  */
-const OPENS = 360, EVERY = 90, OPEN = 15;
+const OPENS = 300, EVERY = 90, OPEN = 15;
 const valveOpen = (t: number) => t >= OPENS && (t - OPENS) % EVERY < OPEN;
 /** How strongly L cells answer to what is taken up at `x`. Few at the top, many at the bottom. */
 export const lCells = (x: number) => 0.2 + 0.8 * Math.min(1, x / LENGTH) ** 2;
@@ -66,7 +73,7 @@ export const lCells = (x: number) => 0.2 + 0.8 * Math.min(1, x / LENGTH) ** 2;
 const RELEASE = 0.006, UPTAKE = 0.07, FERMENT = 0.004;
 
 export function simulate(meal: MealId): Moment[] {
-  const { locked } = MEALS[meal];
+  const { locked, empties } = MEALS[meal];
   const run: Moment[] = [];
   let stomach = ENERGY, waiting = 0, glp1 = 0, absorbed = 0, reachedLower = 0, next = 0;
   let portions: Portion[] = [];
@@ -74,7 +81,7 @@ export function simulate(meal: MealId): Moment[] {
   for (let t = 0; t <= MINUTES; t++) {
     // The top of the gut holds the stomach to a steady pace, and GLP-1 slows it further.
     const brake = 1 / (1 + 0.6 * glp1);
-    const out = Math.min(stomach, Math.min(3.2, stomach / 45) * brake);
+    const out = Math.min(stomach, Math.min(3.2, stomach / 45) * empties * brake);
     stomach -= out;
     waiting += out;
     if (t % PORTION_MIN === 0 && waiting > 0.3) {

@@ -2,15 +2,16 @@
  * The day or so after the simulated hours, when what is left sits in the large intestine and ferments. An
  * illustration that carries the last moment on, not a simulation.
  */
-import { LENGTH, type Moment } from './sim';
+import { LENGTH, MEALS, type MealId, type Moment } from './sim';
 
 /** `after` runs from 0 to 1 over hours 8 to 48. Fermenting comes first, and then stool. */
 export const HOURS_AFTER = 40;
-const STOOL_FROM = 0.7;
+const stoolFrom = (meal: MealId) => (MEALS[meal].stool - 8) / HOURS_AFTER;
+const STOOL_FROM = stoolFrom('whole');
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 export const fermenting = (after: number) => clamp(after / STOOL_FROM);
-export const stooling = (after: number) => clamp((after - STOOL_FROM) / (1 - STOOL_FROM));
+export const stooling = (after: number, meal: MealId) => clamp((after - stoolFrom(meal)) / (1 - stoolFrom(meal)));
 
 /** `u` is how far the fermenting has come. */
 export function later(moment: Moment, u: number): Moment {

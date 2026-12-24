@@ -109,3 +109,15 @@ scrubbing and five steps per meal. Code and tests in `src/experiments/glp1/`.
 The model's rates are chosen to behave like the studies above; they are not
 measured. Fullness in particular is a rough mix of stomach content and GLP-1.
 Linked from the home page.
+
+## Stage times in the animation (checked 2026-12-24)
+
+- Typical adult ranges (swallowed capsule): stomach 2–5 h, small intestine 2–6 h, large intestine 10–59 h.
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC4015195
+- Stomach: a lentil meal slowed the emptying of a later meal more than bread did (10 people, Gastroenterology
+  1992). https://www.gastrojournal.org/article/0016-5085(92)90159-V/fulltext
+- Whole way through: about 37 h at 18 g fibre a day against 44 h with none added; effects in healthy people are
+  small. https://www.ncbi.nlm.nih.gov/books/NBK619144/
+- Small intestine: nothing found that shows a difference, so both travel at the same speed.
+- No study found that times whole chickpeas against white bread stage by stage. The sizes used are guesses in the
+  directions above.

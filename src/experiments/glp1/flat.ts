@@ -193,7 +193,7 @@ let aside: HTMLCanvasElement | undefined;
 /** `after` runs from 0 to 1 over the day or two that follow, as what is left turns to stool. */
 function gut(screen: CanvasRenderingContext2D, sections: Section[], meal: MealId, moment: Moment, after: number, colors: Palette, drift: number, unit: number, bread = false) {
   let pen = screen;
-  const stool = stooling(after), days = fermenting(after);
+  const stool = stooling(after, meal), days = fermenting(after);
   moment = later(moment, days);
   /** How lively the fermenting is: it builds, and dies down toward the end. */
   const lively = ease(4 * days) * (1 - 0.5 * ease((days - 0.6) / 0.4)) * (1 - stool);
@@ -429,7 +429,7 @@ export function drawFlat(canvas: HTMLCanvasElement, { at, project, top, bottom, 
     // How much GLP-1 is about, against the most that either meal reaches.
     const long = Math.min(half - 36, 300), x = centre - long / 2, thick = meter ? 16 : 8, full = pen.globalAlpha;
     const stage = after(meal);
-    const level = Math.min(1, ((1 - stooling(stage)) * later(moment, fermenting(stage)).glp1) / peak);
+    const level = Math.min(1, ((1 - stooling(stage, meal)) * later(moment, fermenting(stage)).glp1) / peak);
     pen.font = meter ? '600 20px system-ui, sans-serif' : '11px system-ui, sans-serif';
     pen.textAlign = 'center';
     pen.fillStyle = colors.ink;
