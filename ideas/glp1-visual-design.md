@@ -303,3 +303,10 @@ which are already public.
 - I judged motion from still frames and the code, not from a recording.
 - The colors are computed, not yet seen on the model. Lighting and glass will shift them.
 - The pace numbers are a first guess: tune them by watching.
+
+## Feedback and the flat try (2026-12-25)
+
+The straight 3D lines were too schematic: organs should keep their shapes. Balls
+did not read as L cells or GLP-1. `/glp1-2d/` tries a flat drawing instead: the
+digestive system in its own shape, plant cells as food, and a close look at the
+wall where L cells are cells that light up and send out waves.
