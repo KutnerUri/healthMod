@@ -9,11 +9,11 @@ import { cameraNote, drawFlat, flatness } from '../flat';
 import { momentAt } from '../flow';
 import { minuteAt, secondAt } from '../pace';
 import { simulate } from '../sim';
-import { backdrop, clamp, ease, halfLives, injectionPen, molecules } from './drawings';
+import { backdrop, clamp, ease, halfLives, ozempic } from './drawings';
 import { lCellLayer } from './lcells';
 
 /** Rough lengths from the word count. Give `?seconds=` to fit the voice. */
-export const SCENES = { pen: 8, molecules: 17, lcells: 45, digestion: 60, bread: 20 } as const;
+export const SCENES = { ozempic: 25, lcells: 45, digestion: 60, bread: 20 } as const;
 type Scene = keyof typeof SCENES;
 
 const GUT_PARTS: readonly PartId[] = ['stomach', 'smallIntestine', 'colon'];
@@ -23,7 +23,7 @@ const mix = (a: number, b: number, u: number) => a + (b - a) * u;
 
 export async function start() {
   const query = new URLSearchParams(location.search);
-  const scene = (query.get('scene') ?? 'pen') as Scene;
+  const scene = (query.get('scene') ?? 'ozempic') as Scene;
   if (!(scene in SCENES)) throw new Error(`Unknown scene ${scene}. There are: ${Object.keys(SCENES).join(', ')}`);
   const length = Number(query.get('seconds')) || SCENES[scene];
   const top = document.getElementById('top') as HTMLCanvasElement;
@@ -32,7 +32,7 @@ export async function start() {
   const colors = palette(true);
   let now = 0;
 
-  const flatScene = scene === 'pen' || scene === 'molecules';
+  const flatScene = scene === 'ozempic';
   const runs = { whole: simulate('whole'), milled: simulate('milled') };
   const peak = Math.max(...Object.values(runs).flatMap((run) => run.map((m) => m.glp1)));
   const meal = scene === 'bread' ? 'milled' : 'whole';
@@ -83,19 +83,9 @@ export async function start() {
     last = now;
     pen.setTransform(2, 0, 0, 2, 0, 0);
     pen.clearRect(0, 0, 540, 960);
-    if (scene === 'pen') {
+    if (scene === 'ozempic') {
       backdrop(pen, now);
-      pen.save();
-      pen.translate(270, 430 + 10 * Math.sin(1.4 * now) - 500 * (1 - ease(now / 1.2)));
-      pen.rotate(0.5 + 0.03 * Math.sin(0.9 * now));
-      pen.scale(1.25, 1.25);
-      injectionPen(pen, now);
-      pen.restore();
-      return;
-    }
-    if (scene === 'molecules') {
-      backdrop(pen, now);
-      molecules(pen, now, u);
+      ozempic(pen, now, u);
       return;
     }
     show!();
@@ -130,6 +120,9 @@ export async function start() {
   const rendered = query.has('render');
   Object.assign(window, { reel: { frame, seconds: length } });
   if (rendered) return;
+  const fit = () => { document.getElementById('stage')!.style.transform = `scale(${Math.min(1, innerHeight / 960)})`; };
+  addEventListener('resize', fit);
+  fit();
   const began = performance.now();
   const tick = () => {
     const t = ((performance.now() - began) / 1000) % length;

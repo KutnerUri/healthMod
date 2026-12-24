@@ -84,62 +84,89 @@ function leaf(pen: Pen, sway: number) {
 /** GLP-1 is 31 amino acids, numbered 7 to 37. Semaglutide changes those at 8 and 34 and hangs a fatty chain at 26. */
 const FIRST = 7, LENGTH = 31, SWAPPED = [8, 34], CHAIN = 26;
 
-/** A molecule as a chain of beads, winding downward. `grown` is how much of it has appeared. */
+/** A shade of an `#rrggbb` color, darker toward 0. */
+const shade = (hex: string, by: number) => `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * by)).join(' ')})`;
+
+/**
+ * A molecule as a chain of beads wound into a coil, which is the shape it takes where it acts. Each bead is one
+ * building block. `grown` is how much of it has appeared, and `changed` how far the drug's changes show.
+ */
 function molecule(pen: Pen, drug: boolean, grown: number, changed: number, t: number) {
-  const at = (i: number) => {
-    const u = i / (LENGTH - 1);
-    return [52 * Math.sin(u * 4.2 * Math.PI) + 3 * wander(47, i, 0.8 * t), 390 * u + 3 * wander(48, i, 0.8 * t)] as const;
-  };
+  const beads = Array.from({ length: Math.ceil(grown * LENGTH) }, (_, i) => {
+    // 3.6 beads to a turn, and it sways a little around its own axis.
+    const turn = (2 * Math.PI * i) / 3.6 + 0.25 * Math.sin(0.7 * t);
+    return { i, x: 46 * Math.cos(turn), y: 12.5 * i + 13 * Math.sin(turn), near: Math.sin(turn) };
+  });
   pen.lineCap = 'round';
-  pen.lineJoin = 'round';
-  const shown = Math.ceil(grown * LENGTH);
-  pen.strokeStyle = '#ffffff44';
-  pen.lineWidth = 7;
-  pen.beginPath();
-  for (let i = 0; i < shown; i++) pen.lineTo(...at(i));
-  pen.stroke();
-  if (drug && changed > 0 && shown > CHAIN - FIRST) {
-    const [x, y] = at(CHAIN - FIRST), side = x > 0 ? 1 : -1;
-    pen.strokeStyle = '#ffb14a';
-    pen.lineWidth = 8;
+  // From the back of the coil to the front, so that it reads as round.
+  const order = beads.slice().sort((a, b) => a.near - b.near);
+  for (const bead of order) {
+    const light = 0.72 + 0.28 * (bead.near + 1) / 2;
+    const next = beads[bead.i + 1];
+    if (next) {
+      pen.strokeStyle = shade('#5d93a3', light);
+      pen.lineWidth = 9;
+      pen.beginPath();
+      pen.moveTo(bead.x, bead.y);
+      pen.lineTo(next.x, next.y);
+      pen.stroke();
+    }
+    const swapped = drug && SWAPPED.includes(bead.i + FIRST) && changed > 0.3;
     pen.beginPath();
-    pen.moveTo(x, y);
-    for (let k = 1; k <= Math.round(9 * changed); k++) pen.lineTo(x + side * 11 * k, y + (k % 2 ? 11 : -3) + 3 * wander(49, k, t));
-    pen.stroke();
-  }
-  for (let i = 0; i < shown; i++) {
-    const [x, y] = at(i);
-    const swapped = drug && SWAPPED.includes(i + FIRST);
-    pen.beginPath();
-    pen.arc(x, y, swapped ? 13 + 3 * changed : 13, 0, 2 * Math.PI);
-    pen.fillStyle = swapped && changed > 0.5 ? '#ffb14a' : '#7fc7d9';
+    pen.arc(bead.x, bead.y, 10 + 2 * bead.near + (swapped ? 4 * changed : 0), 0, 2 * Math.PI);
+    pen.fillStyle = shade(swapped ? '#ffb14a' : '#8ed3e3', light);
     pen.fill();
   }
+  const hook = beads[CHAIN - FIRST];
+  if (!drug || !changed || !hook) return;
+  // The fatty chain that holds it in the blood for days.
+  pen.strokeStyle = '#ffb14a';
+  pen.lineWidth = 8;
+  pen.lineJoin = 'round';
+  pen.beginPath();
+  pen.moveTo(hook.x, hook.y);
+  for (let k = 1; k <= Math.round(10 * changed); k++) pen.lineTo(hook.x - 10 * k, hook.y + (k % 2 ? 12 : -2) + 2 * wander(49, k, t));
+  pen.stroke();
 }
 
-/** Two columns: the drug under its pen, and the body's own under a leaf. */
-export function molecules(pen: Pen, t: number, progress: number) {
-  const left = ease(progress / 0.12), right = ease((progress - 0.12) / 0.12);
+/**
+ * The pen alone, then it moves up to head its column, and the two molecules are set side by side: the drug on
+ * the left, and the body's own under a leaf. `progress` runs from 0 to 1.
+ */
+export function ozempic(pen: Pen, t: number, progress: number) {
+  const move = ease((progress - 0.27) / 0.13);
+  const columns = (progress - 0.34) / 0.66;
+  const mix = (a: number, b: number) => a + (b - a) * move;
+  pen.save();
+  pen.translate(mix(270, 140), mix(430 + 10 * Math.sin(1.4 * t) - 500 * (1 - ease(t / 1.2)), 185));
+  pen.rotate(mix(0.5 + 0.03 * Math.sin(0.9 * t), 0.3));
+  pen.scale(mix(1.25, 0.36), mix(1.25, 0.36));
+  injectionPen(pen, t);
+  pen.restore();
+  if (columns <= 0) return;
+
   pen.strokeStyle = '#ffffff30';
   pen.lineWidth = 2;
   pen.beginPath();
   pen.moveTo(270, 130);
-  pen.lineTo(270, 130 + 640 * ease(progress / 0.2));
+  pen.lineTo(270, 130 + 650 * ease(columns / 0.2));
   pen.stroke();
-  for (const [x, shown, drug] of [[140, left, true], [400, right, false]] as const) {
+  for (const [x, shown, drug] of [[140, ease(columns / 0.1), true], [400, ease((columns - 0.14) / 0.12), false]] as const) {
     pen.save();
     pen.globalAlpha = shown;
-    pen.translate(x, 190 + 20 * (1 - shown));
-    pen.save();
-    if (drug) { pen.rotate(0.3); pen.scale(0.36, 0.36); injectionPen(pen, t); }
-    else { pen.scale(0.8, 0.8); leaf(pen, 0.05 * Math.sin(1.3 * t)); }
-    pen.restore();
+    pen.translate(x, 190);
+    if (!drug) {
+      pen.save();
+      pen.scale(0.8, 0.8);
+      leaf(pen, 0.05 * Math.sin(1.3 * t));
+      pen.restore();
+    }
     pen.fillStyle = '#f4f1ea';
     pen.textAlign = 'center';
     pen.font = '700 34px system-ui, sans-serif';
     pen.fillText(drug ? 'Ozempic' : 'GLP-1', 0, 128);
-    pen.translate(0, 170);
-    molecule(pen, drug, clamp((progress - (drug ? 0.1 : 0.22)) / 0.3), ease((progress - 0.6) / 0.2), t);
+    pen.translate(0, 172);
+    molecule(pen, drug, clamp((columns - (drug ? 0.08 : 0.22)) / 0.3), ease((columns - 0.62) / 0.2), t);
     pen.restore();
   }
 }

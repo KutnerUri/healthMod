@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const SCENES = ['pen', 'molecules', 'lcells', 'digestion', 'bread'];
+const SCENES = ['ozempic', 'lcells', 'digestion', 'bread'];
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SITE = process.env.SITE ?? 'http://localhost:4329';
 const FPS = 30;
