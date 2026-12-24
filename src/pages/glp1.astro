@@ -11,8 +11,6 @@ const sources = [
   ['https://pmc.ncbi.nlm.nih.gov/articles/PMC507066', 'Sugar leaving the stomach, and GLP-1'],
   ['https://pmc.ncbi.nlm.nih.gov/articles/PMC3270312', 'How long food takes through the gut'],
 ] as const;
-/** As [meal minutes per second, name]. */
-const speeds = [[1 / 60, 'Real time'], [1, '1 min/s'], [5, '5 min/s'], [20, '20 min/s']] as const;
 const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'Fullness']] as const;
 ---
 
@@ -29,14 +27,6 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
   />
 
   <section id="hud" class="glass" aria-label="Time and numbers" hidden>
-    <div class="time">
-      <strong id="clock">0:00</strong>
-      <span>since eating</span>
-      <button id="play" type="button">Play</button>
-    </div>
-    <div class="speeds" role="group" aria-label="Speed">
-      {speeds.map(([speed, name]) => <button type="button" data-speed={speed}>{name}</button>)}
-    </div>
     <ul class="key">
       <li style="--c: var(--awake)">L cells awake</li>
       <li style="--c: var(--spark)">GLP-1</li>
@@ -57,6 +47,16 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
     <p><span id="meal-name"></span> solid, <span id="other-name"></span> dashed. Past the upper gut: <b id="lower">0%</b></p>
   </section>
 
+  <section id="ribbon" class="glass" aria-label="Time since the meal">
+    <div class="now">
+      <button id="play" type="button">Play</button>
+      <strong id="when">Just eaten</strong>
+      <span>time-lapse</span>
+    </div>
+    <input id="time" type="range" min="0" step="0.05" value="0" aria-label="Time since the meal" />
+    <div id="hours" aria-hidden="true"></div>
+  </section>
+
   <script>
     import { start } from '../experiments/glp1/app';
     start();
@@ -65,20 +65,23 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
 
 <style>
   /* Gold is food, teal is the body answering. */
-  :global(.explorer), #hud { --food: #ad7300; --awake: #00796b; --spark: #3fb8a6; }
+  :global(.explorer), #hud, #ribbon { --food: #ad7300; --awake: #00796b; --spark: #3fb8a6; }
   @media (prefers-color-scheme: dark) {
     :global(:root) { --bg: #17130f; }
-    :global(.explorer), #hud { --food: #f0b440; --awake: #3fd6c0; --spark: #b8fff1; }
+    :global(.explorer), #hud, #ribbon { --food: #f0b440; --awake: #3fd6c0; --spark: #b8fff1; }
   }
   #hud { position: absolute; top: 68px; left: 16px; width: 260px; border-radius: 16px; padding: 10px 12px; font-size: 12px; }
-  .time { display: flex; align-items: baseline; gap: 8px; }
-  .time strong { font-size: 24px; font-variant-numeric: tabular-nums; }
-  .time span { color: var(--muted); flex: 1; }
   button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 32px; cursor: pointer; }
-  #play { padding: 0 14px; font-weight: 600; align-self: center; }
-  .speeds { display: flex; gap: 4px; margin-top: 8px; }
-  .speeds button { flex: 1; padding: 0; white-space: nowrap; }
-  .speeds button[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
+  /* The shared slider counts meal minutes. The ribbon below counts screen seconds. */
+  :global(.explorer .slider) { display: none !important; }
+  #ribbon { width: min(600px, 100%); border-radius: 16px; padding: 8px 16px 6px; font-size: 12px; }
+  .now { display: flex; align-items: center; gap: 10px; }
+  .now strong { font-size: 16px; flex: 1; }
+  .now span { color: var(--muted); }
+  #play { padding: 0 12px; min-width: 64px; }
+  #time { width: 100%; margin: 4px 0 0; accent-color: var(--awake); }
+  #hours { position: relative; height: 14px; color: var(--muted); margin: 0 8px; }
+  #hours :global(span) { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   figure { margin: 8px 0 0; }
   .key { display: flex; flex-wrap: wrap; gap: 2px 10px; list-style: none; margin: 8px 0 0; padding: 0; }
   .key li::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
@@ -92,12 +95,12 @@ const charts = [['glp1', 'GLP-1'], ['uptake', 'Into the blood'], ['fullness', 'F
 
   @media (max-width: 760px) {
     #hud { top: 130px; left: 8px; right: 8px; width: auto; padding: 4px 10px 6px; }
-    .time strong { font-size: 18px; }
-    .speeds { margin-top: 4px; }
+    #ribbon { padding: 4px 12px; }
     .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     figure { margin-top: 4px; }
     svg { height: 24px; }
     p { margin-top: 4px; font-size: 11px; }
+    .key { margin-top: 2px; }
   }
   @media (max-height: 640px) and (min-width: 761px) {
     #hud { left: auto; right: 76px; }

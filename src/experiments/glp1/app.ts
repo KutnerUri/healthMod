@@ -1,6 +1,7 @@
 import { Explorer } from '../../explorer/explorer';
 import { Dots, PART_IDS, foodLayer, mountTorso, partOf, type PartId, type Shot, type ViewState } from '../../torso';
 import { momentAt } from './flow';
+import { SECONDS, about, minuteAt, secondAt } from './pace';
 import { foodBits, nutrientDots, signalDots } from './bits';
 import { SPOTS, glowLayer } from './glow';
 import { MEALS, MINUTES, simulate, type MealId, type Moment } from './sim';
@@ -16,8 +17,6 @@ const FRAMES: Record<View, Shot> = {
   behind: { from: [0.2, 0.12, -1], target: [0, -25, 0], radius: 215 },
 };
 const LOOKS: Record<View, string> = { whole: 'The real small intestine is 10× longer.', behind: 'Seen from the back.' };
-/** Meal minutes per second. */
-const FIRST_SPEED = 5;
 
 const runs: Record<MealId, readonly Moment[]> = { whole: simulate('whole'), milled: simulate('milled') };
 const CHARTS = [
@@ -26,14 +25,13 @@ const CHARTS = [
   { id: 'fullness', of: (m: Moment) => m.fullness },
 ] as const;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const clock = (minute: number) => `${Math.floor(minute / 60)}:${String(Math.floor(minute % 60)).padStart(2, '0')}`;
 
 export async function start() {
   let meal: MealId = 'whole';
   let view: View = 'whole';
   let names = false;
   let picked: PartId | undefined;
-  let minute = 0, speed = FIRST_SPEED, playing = false;
+  let minute = 0, playing = false;
   let shownSpeed = 1;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const hidden = new Set(PART_IDS.filter((id) => !GUT_PARTS.includes(id) && !AROUND.includes(id)));
@@ -52,8 +50,9 @@ export async function start() {
   /** Brings the clock, the numbers and the charts to the current minute. */
   function readout() {
     const now = moment();
-    $('clock').textContent = clock(minute);
-    $<HTMLInputElement>('slider').value = String(minute);
+    $('when').textContent = about(minute);
+    $<HTMLInputElement>('time').value = String(secondAt(minute));
+    $<HTMLInputElement>('time').setAttribute('aria-valuetext', about(minute));
     $('lower').textContent = `${Math.round((100 * now.reachedLower) / (now.absorbed + now.stomach + now.portions.reduce((all, p) => all + p.free + p.locked, 0)))}%`;
     $('play').textContent = playing ? 'Pause' : 'Play';
     for (const { id } of CHARTS) $(`cursor-${id}`).setAttribute('x1', String(minute)), $(`cursor-${id}`).setAttribute('x2', String(minute));
@@ -103,7 +102,8 @@ export async function start() {
       draw();
     } else if (playing) {
       const before = shownSpeed;
-      minute = Math.min(MINUTES, minute + seconds * speed);
+      // One steady flow on screen. The pace of the meal under it changes.
+      minute = minuteAt(secondAt(minute) + seconds);
       if (minute === MINUTES) playing = false;
       readout();
       // The layers follow the clock by themselves. The rest only needs a new picture when it changes.
@@ -129,11 +129,14 @@ export async function start() {
     },
     onView(next) { view = next; draw(true); },
     onPick(part) { picked = part; draw(); },
-    onSlide: seek,
+    onSlide: () => {},
     onToggle() { names = !names; draw(); },
     onHide() {},
   });
   explorer.labels.classList.add('torso-labels');
+  // The time ribbon stands with the step card, so the body is centered above both.
+  const card = document.getElementById('card')!;
+  card.parentElement!.insertBefore($('ribbon'), card);
 
   const viewer = await mountTorso({
     canvas: explorer.canvas, labels: explorer.labels,
@@ -162,11 +165,17 @@ export async function start() {
     readout();
     draw();
   });
-  const speeds = [...document.querySelectorAll<HTMLButtonElement>('[data-speed]')];
-  const press = () => speeds.forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === speed)));
-  for (const button of speeds) button.addEventListener('click', () => { speed = Number(button.dataset.speed); press(); });
+  const time = $<HTMLInputElement>('time');
+  time.max = String(SECONDS);
+  time.addEventListener('input', () => seek(minuteAt(Number(time.value))));
+  // Hour marks sit where the pace puts them, so the changes of pace are there to see.
+  for (let hour = 1; hour <= MINUTES / 60; hour++) {
+    const mark = document.createElement('span');
+    mark.textContent = hour === 1 ? '1 h' : String(hour);
+    mark.style.left = `${(100 * secondAt(hour * 60)) / SECONDS}%`;
+    $('hours').append(mark);
+  }
 
-  press();
   lines();
   $('hud').hidden = false;
   explorer.start();

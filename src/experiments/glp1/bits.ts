@@ -1,7 +1,7 @@
 /** Turns a moment of the simulation into dots along the drawn gut. */
 import { GUT_START, gutAt, scatter, scatterBall, type Dot, type FoodBit, type Vec3 } from '../../torso';
 import { palette } from './colors';
-import { DUODENUM, LENGTH, LOWER, lCells, type MealId, type Moment } from './sim';
+import { DUODENUM, LENGTH, LOWER, type MealId, type Moment } from './sim';
 
 const [, STOMACH, DUO, SMALL, COLON, END] = GUT_START;
 
