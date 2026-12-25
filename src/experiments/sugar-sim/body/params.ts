@@ -20,6 +20,30 @@ export const reference = {
 };
 
 /**
+ * Share of resting energy each organ uses. Elia 1992 (70 kg adult): liver ~21%, brain ~20%,
+ * muscle ~22%, heart ~9%, kidneys ~8%, fat tissue ~4%, the rest ~16%.
+ * The brain's own use comes from Dalla Man (see Brain) and muscle covers whatever is left,
+ * so only the liver and the other organs are set here.
+ */
+export const energyShare = {
+  /** liver, which also burns the protein share (amino acids are broken down there) */
+  liver: 0.21,
+  /** heart, kidneys, gut, skin, fat tissue and the rest */
+  other: 0.37,
+};
+
+/**
+ * Plasma fatty acids: share cleared per minute (half-life ~2-4 min). With Klein 1993's release
+ * rate it gives the overnight level of ~0.56 mmol/L.
+ */
+export const FFA_CLEARANCE_PER_MIN = 0.26;
+/**
+ * Who takes the cleared fatty acids. What an organ takes but does not burn goes back to fat
+ * tissue (as VLDL from the liver, re-esterified elsewhere). Estimate.
+ */
+export const FFA_UPTAKE_SHARE = { liver: 0.3, other: 0.35, muscle: 0.35 };
+
+/**
  * Glucose-insulin model, per kg body weight. Dalla Man, Rizza & Cobelli 2007, Table I (normal),
  * "Meal simulation model of the glucose-insulin system", https://doi.org/10.1109/TBME.2007.893506
  */
@@ -148,8 +172,11 @@ export const stores = {
   liverGlycogenMaxG: 130,
   /** muscle glycogen, g: ~80-100 mmol/kg wet muscle x ~28 kg. */
   muscleGlycogenStartG: 350,
-  /** most muscle glycogen, g. Acheson 1988 puts whole-body glycogen capacity near 15 g/kg; this model is lower. */
-  muscleGlycogenMaxG: 600,
+  /**
+   * most muscle glycogen, g. Acheson 1988: whole-body glycogen capacity ~15 g/kg (~1170 g for
+   * 78 kg) after days of carbohydrate overfeeding; muscle holds all of it but the liver's.
+   */
+  muscleGlycogenMaxG: 1000,
   /** body fat, g */
   fatStartG: 15000,
 };
@@ -172,3 +199,5 @@ export const GLUCOSE_MG_PER_MMOL_GLYCEROL = 90;
 export const KCAL_PER_MMOL_LACTATE = (GLUCOSE_MG_PER_MMOL_LACTATE / 1000) * KCAL_PER_G_GLUCOSE;
 /** energy per mmol of ketone (beta-hydroxybutyrate ~4.5 kcal/g x 0.104 g/mmol), kcal */
 export const KCAL_PER_MMOL_KETONE = 0.46;
+/** energy per mmol of fatty acid burned, kcal */
+export const KCAL_PER_MMOL_FFA = FFA_G_PER_MMOL * KCAL_PER_G_FAT;

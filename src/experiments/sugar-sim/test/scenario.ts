@@ -1,5 +1,5 @@
-import { Body, type BodyDiff } from '../src/body/body';
-import { basal } from '../src/body/params';
+import { Body, type BodyDiff } from '../body/body';
+import { basal } from '../body/params';
 
 /** Sum a field over a list of tick diffs. */
 export const total = (diffs: BodyDiff[], pick: (d: BodyDiff) => number) => diffs.reduce((a, d) => a + pick(d), 0);

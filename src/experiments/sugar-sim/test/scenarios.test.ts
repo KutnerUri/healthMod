@@ -1,8 +1,8 @@
 import { describe, test } from 'bun:test';
 import { expectWithin } from './check';
-import type { BodyDiff } from '../src/body/body';
+import type { BodyDiff } from '../body/body';
 import { Body, total } from './scenario';
-import { stores } from '../src/body/params';
+import { stores } from '../body/params';
 
 // Bookkeeping over everyday scenarios, not physiology: whatever happens, nothing appears or
 // disappears, energy burned matches energy spent, and stores stay within their limits.

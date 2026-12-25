@@ -1,208 +1,43 @@
 ---
-import Analytics from '../components/Analytics.astro';
-const base = import.meta.env.BASE_URL;
+import { SITE_NAME } from 'astro:env/server';
+import { experiments } from '../experiments';
+import Base from '../layouts/Base.astro';
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sugar Sim</title>
-    <meta name="description" content="Watch what your body does with sugar: eat, move, fast, and see blood sugar, insulin, glycogen and fat respond." />
-    <link rel="icon" type="image/svg+xml" href={`${base.replace(/\/$/, '')}/favicon.svg`} />
-    <Analytics />
-  </head>
-  <body>
-    <main>
-      <header>
-        <h1>Sugar Sim</h1>
-        <div class="clock"><span id="clock"></span> · <span id="fasting"></span></div>
-      </header>
 
-      <section class="readouts">
-        <div class="bg">
-          <span class="label">Blood glucose</span>
-          <span class="big"><span id="bg">-</span><small>mg/dL</small></span>
-          <span id="bg-tag" class="tag"></span>
-        </div>
-        <div class="mini insulin"><span class="label">Insulin</span><span id="ins" class="num">-</span><small>µU/mL</small></div>
-        <div class="mini fat"><span class="label">Blood fat</span><span id="ffa" class="num">-</span><small>mmol/L</small></div>
-        <div class="mini ketone"><span class="label">Ketones</span><span id="ket" class="num">-</span><small>mmol/L</small></div>
-      </section>
+<Base description="Small interactive experiments about how the body works.">
+  <main>
+    <h1>{SITE_NAME}</h1>
+    <p class="intro">Small interactive experiments about how the body works.</p>
+    <ul>
+      {experiments.map((e) => (
+        <li>
+          <a href={`/${e.slug}/`}>
+            <span class="emoji" aria-hidden="true">{e.emoji}</span>
+            <span>
+              <strong>{e.title}</strong>
+              <span class="description">{e.description}</span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <p class="disclaimer">Simplified models for intuition, not medical advice.</p>
+  </main>
+</Base>
 
-      <section id="diagram" class="card diagram-wrap"></section>
-      <div class="fuel" aria-label="What the body is burning now">
-        <span class="label">Burning now</span>
-        <div class="fuel-bar"><i id="fuel-glucose" class="glucose"></i><i id="fuel-fat" class="fat"></i><i id="fuel-ketone" class="ketone"></i><i id="fuel-protein" class="protein"></i></div>
-        <div id="fuel-text" class="fuel-text"></div>
-      </div>
-      <p id="caption" class="caption" aria-live="polite"></p>
-
-      <section id="chart" class="card chart-wrap"></section>
-      <div class="legend">
-        <span class="k sugar">glucose</span><span class="k insulin">insulin</span><span class="k fat">fatty acids</span><span class="k ketone">ketones</span>
-      </div>
-
-      <section class="controls">
-        <h2>Drink glucose</h2>
-        <div id="drinks" class="grid drinks"></div>
-
-        <h2>Time</h2>
-        <div class="row">
-          <div id="speeds" class="seg"></div>
-          <div id="skips" class="seg"></div>
-        </div>
-
-        <div class="foot">
-          <span>Reference adult, 78 kg, starting after an overnight fast</span>
-          <button id="reset" type="button" class="ghost">Reset</button>
-        </div>
-      </section>
-      <p class="disclaimer">A simplified model for intuition, not medical advice.</p>
-    </main>
-
-    <script>
-      import { start } from '../ui/app';
-      start();
-    </script>
-  </body>
-</html>
-
-<style is:global>
-  :root {
-    --bg: #fbf7f1;
-    --card: #ffffff;
-    --ink: #1d1b19;
-    --muted: #8a8279;
-    --line: #e8e1d7;
-    --grid: rgba(0, 0, 0, 0.05);
-    --sugar: #e8930c;
-    --fat: #f1dfa8;
-    --fat-ink: #a88a2e;
-    --ketone: #8b5cf6;
-    --insulin: #0ea5a0;
-    --insulin-soft: rgba(14, 165, 160, 0.16);
-    --muscle: #e0574f;
-    --band: rgba(34, 160, 90, 0.09);
-    --ok: #1f9d5a;
-    --warn: #d9822b;
-    --danger: #d64545;
+<style>
+  main { max-width: 640px; margin: 0 auto; padding: 40px 16px; }
+  h1 { font-size: 28px; margin: 0; letter-spacing: -0.02em; }
+  .intro { color: var(--muted); margin: 6px 0 24px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  a {
+    display: flex; gap: 14px; align-items: center; padding: 16px;
+    background: var(--card); color: inherit; text-decoration: none;
+    border: 1px solid var(--line); border-radius: 16px; transition: border-color 0.2s;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #121113;
-      --card: #1c1b1e;
-      --ink: #f2eee8;
-      --muted: #9a938b;
-      --line: #2e2c31;
-      --grid: rgba(255, 255, 255, 0.05);
-      --sugar: #f5a524;
-      --fat: #efe3bf;
-      --fat-ink: #e6cf8a;
-      --ketone: #a78bfa;
-      --insulin: #2dd4bf;
-      --insulin-soft: rgba(45, 212, 191, 0.16);
-      --band: rgba(60, 200, 120, 0.09);
-    }
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink); }
-  body {
-    font: 15px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  main { max-width: 460px; margin: 0 auto; padding: 14px 16px 40px; }
-  header { display: flex; align-items: baseline; justify-content: space-between; }
-  h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
-  .clock { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; font-size: 13px; }
-  body.skipping .clock { color: var(--insulin); }
-
-  .readouts { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 8px; margin: 12px 0 10px; align-items: end; }
-  .readouts .label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .big { font-size: 44px; font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--sugar); line-height: 1; }
-  .big small, .mini small { font-size: 11px; color: var(--muted); font-weight: 500; margin-left: 4px; letter-spacing: 0; }
-  .mini .num { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .mini.insulin .num { color: var(--insulin); }
-  .mini.ketone .num { color: var(--ketone); }
-  .mini.fat .num { color: var(--fat-ink); }
-  .tag { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: 0.05em; }
-  .tag.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
-  .tag.high { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
-  .tag.danger, .tag.low { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
-
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
-  .diagram-wrap { padding: 4px; }
-  .diagram { display: block; width: 100%; height: auto; }
-  .fuel { margin: 10px 2px 0; }
-  .fuel .label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
-  .fuel-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line, #333); }
-  .fuel-bar i { display: block; height: 100%; transition: width 0.4s; }
-  .fuel-bar .glucose { background: var(--sugar); }
-  .fuel-bar .fat { background: var(--fat); }
-  .fuel-bar .ketone { background: var(--ketone); }
-  .fuel-bar .protein { background: var(--muted); }
-  .fuel-text { margin-top: 4px; font-size: 12px; color: var(--muted); }
-  .caption { min-height: 2.8em; margin: 8px 2px 10px; font-size: 14px; color: var(--ink); text-align: center; }
-
-  .chart-wrap { position: relative; height: 150px; padding: 0; }
-  .chart { width: 100%; height: 100%; display: block; }
-  .legend { display: flex; justify-content: center; gap: 14px; font-size: 11px; color: var(--muted); margin: 6px 0 0; }
-  .legend .k.fat::before { background: var(--fat); }
-  .legend .k::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
-  .legend .sugar::before { background: var(--sugar); }
-  .legend .insulin::before { background: var(--insulin); opacity: 0.5; }
-  .legend .ketone::before { background: var(--ketone); }
-
-  /* diagram */
-  .route { fill: none; stroke: var(--line); stroke-width: 16; stroke-linecap: round; opacity: 0.55; transition: opacity 0.4s; }
-  .route.active { opacity: 1; }
-  .mol-glucose { fill: var(--sugar); }
-  .mol-fat { fill: var(--fat); stroke: color-mix(in srgb, var(--fat-ink) 60%, transparent); stroke-width: 0.6; }
-  .mol-ketone { fill: var(--ketone); }
-  .mol-insulin { fill: var(--insulin); }
-  .glycogen-hex { fill: var(--sugar); opacity: 0.85; }
-  .node .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; transition: stroke 0.3s; }
-  .node .gate { fill: none; stroke: var(--insulin); stroke-width: 3; opacity: 0; transition: opacity 0.4s; }
-  .node .box.working { stroke: var(--muscle); stroke-width: 2.5; }
-  .node .box.alarm { stroke: var(--danger); stroke-width: 2.5; }
-  .node-label { font-size: 12px; font-weight: 700; fill: var(--ink); }
-  .node-value { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
-  .tank { fill: color-mix(in srgb, var(--sugar) 8%, transparent); stroke: var(--line); }
-  .tank-fill { transition: y 0.2s, height 0.2s; }
-  .blood-circle {
-    --sat: 0.2;
-    fill: color-mix(in srgb, var(--sugar) calc(var(--sat) * 60%), var(--card));
-    stroke: color-mix(in srgb, var(--danger) 50%, var(--line));
-    stroke-width: 2;
-    transition: fill 0.4s;
-  }
-  .blood-circle.high { stroke: var(--danger); stroke-width: 3; }
-  .blood-circle.low { stroke: var(--danger); stroke-dasharray: 4 4; }
-  .blood-value { font-size: 20px; font-weight: 750; fill: var(--ink); font-variant-numeric: tabular-nums; }
-  .insulin-dot { fill: var(--insulin); opacity: 0.12; transition: opacity 0.3s; }
-  .insulin-dot.on { opacity: 1; }
-
-  /* controls */
-  .controls h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 16px 0 6px; }
-  button {
-    font: inherit; font-size: 13px; color: var(--ink); background: var(--card);
-    border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; cursor: pointer;
-    transition: transform 0.08s, border-color 0.2s, background 0.2s;
-  }
-  button:active { transform: scale(0.96); }
-  button.on { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, var(--card)); font-weight: 600; }
-  button.pop { animation: pop 0.35s; }
-  @keyframes pop { 40% { transform: scale(1.08); border-color: var(--sugar); } }
-  .grid.drinks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .drinks button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; }
-  .emoji { font-size: 22px; line-height: 1.1; }
-  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
-  .moves { display: grid; grid-template-columns: repeat(5, 1fr); }
-  .moves button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; font-size: 11px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
-  .slider { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--muted); }
-  .slider input { flex: 1; accent-color: var(--muscle); }
-  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 12px; color: var(--muted); }
-  button.ghost { background: transparent; }
-  .disclaimer { text-align: center; font-size: 11px; color: var(--muted); margin-top: 24px; }
+  a:hover, a:focus-visible { border-color: var(--ink); }
+  .emoji { font-size: 28px; line-height: 1; }
+  strong, .description { display: block; }
+  .description { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .disclaimer { font-size: 12px; color: var(--muted); margin-top: 28px; }
 </style>

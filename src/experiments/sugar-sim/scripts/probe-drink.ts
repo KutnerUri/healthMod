@@ -1,4 +1,4 @@
-import { Body } from '../src/body/body';
+import { Body } from '../body/body';
 for (const g of [25, 50, 75, 100]) {
   const b = new Body(); b.drinkGlucose(g); const out: string[] = [];
   for (const t of [0, 30, 60, 90, 120, 180, 240, 300]) { b.run(t - b.minute); const s = b.snapshot();

@@ -1,4 +1,4 @@
-import { Body } from '../src/body/body';
+import { Body } from '../body/body';
 const b = new Body(); const kg = b.weightKg;
 for (const h of [12, 14, 18, 22, 24, 30, 36, 42, 48, 60, 72]) {
   b.run((h - 12) * 60 - b.minute);

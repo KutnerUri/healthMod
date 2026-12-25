@@ -3,7 +3,7 @@
 // Reference: standalone solver of Dalla Man et al. 2007, Table I normal subject, 1 g/kg mixed meal.
 // https://doi.org/10.1109/TBME.2007.893506
 import { test } from 'bun:test';
-import { Body } from '../src/body/body';
+import { Body } from '../body/body';
 import { DallaManMeal } from './reference/dalla-man-meal';
 import { expectWithin, type Check } from './check';
 

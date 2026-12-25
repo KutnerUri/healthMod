@@ -44,8 +44,9 @@ export function start() {
   $('#reset').addEventListener('click', () => sim.reset());
 
   const clock = $('#clock'), fasting = $('#fasting'), bgEl = $('#bg'), bgTag = $('#bg-tag'), insEl = $('#ins'),
-    ffaEl = $('#ffa'), ketEl = $('#ket'), caption = $('#caption'), fuelText = $('#fuel-text');
-  const fuelBars = (['glucose', 'fat', 'ketone', 'protein'] as const).map((k) => [k, $(`#fuel-${k}`)] as const);
+    ffaEl = $('#ffa'), ketEl = $('#ket'), caption = $('#caption');
+  const fuelBar = energyBar('fuel', { glucose: 'glucose', fat: 'fat', ketone: 'ketones', protein: 'protein' });
+  const originBar = energyBar('origin', { carbs: 'carbs', fat: 'fat', protein: 'protein' });
 
   function sync() {
     const t = sim.clockMinute;
@@ -65,14 +66,8 @@ export function start() {
     ketEl.textContent = s.ketonesMmolPerL.toFixed(1);
     caption.textContent = explain(sim);
 
-    const f = sim.flows;
-    const fuel = { glucose: Math.max(0, f.burnCarbs), fat: f.burnFat, ketone: f.burnKetone, protein: f.burnProtein };
-    const all = fuel.glucose + fuel.fat + fuel.ketone + fuel.protein;
-    if (all > 0) {
-      const pct = (k: keyof typeof fuel) => Math.round((100 * fuel[k]) / all);
-      for (const [k, el] of fuelBars) el.style.width = `${(100 * fuel[k]) / all}%`;
-      fuelText.textContent = `fat ${pct('fat')}% · ketones ${pct('ketone')}% · carbs ${pct('glucose')}% · protein ${pct('protein')}%`;
-    }
+    fuelBar(sim.flows.fuel);
+    originBar(sim.flows.origin);
 
     for (const b of speedButtons) {
       const v = Number(b.dataset.speed);
@@ -94,6 +89,23 @@ export function start() {
 }
 
 /** One short line on what is happening right now. */
+/**
+ * A stacked bar of energy shares with a text line under it. Negative parts (carbohydrate
+ * origin can dip just below zero in a long fast) are shown as 0.
+ */
+function energyBar<K extends string>(id: string, labels: Record<K, string>) {
+  const keys = Object.keys(labels) as K[];
+  const parts = keys.map((k) => [k, $(`#${id}-${k}`)] as const);
+  const text = $(`#${id}-text`);
+  return (kcal: Record<K, number>) => {
+    const all = keys.reduce((a, k) => a + Math.max(0, kcal[k]), 0);
+    if (all <= 0) return;
+    const share = (k: K) => Math.max(0, kcal[k]) / all;
+    for (const [k, el] of parts) el.style.width = `${100 * share(k)}%`;
+    text.textContent = [...keys].sort((a, b) => share(b) - share(a)).map((k) => `${labels[k]} ${Math.round(100 * share(k))}%`).join(' · ');
+  };
+}
+
 function explain(sim: Sim): string {
   const s = sim.body.snapshot();
   const f = sim.flows;

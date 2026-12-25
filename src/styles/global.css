@@ -1,0 +1,24 @@
+/* Shared by every page (imported in layouts/Base.astro). Anything an experiment needs beyond this lives in its own page. */
+:root {
+  color-scheme: light dark;
+  --bg: #fbf7f1;
+  --card: #ffffff;
+  --ink: #1d1b19;
+  --muted: #8a8279;
+  --line: #e8e1d7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121113;
+    --card: #1c1b1e;
+    --ink: #f2eee8;
+    --muted: #9a938b;
+    --line: #2e2c31;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body {
+  font: 15px/1.4 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

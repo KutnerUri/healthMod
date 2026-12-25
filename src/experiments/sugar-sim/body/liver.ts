@@ -1,5 +1,8 @@
 import type { BloodReading, Exchange } from './blood';
-import { basal, dallaMan as dm, GLUCOSE_MG_PER_MMOL_GLYCEROL, GLUCOSE_MG_PER_MMOL_LACTATE, stores } from './params';
+import {
+  basal, dallaMan as dm, FFA_CLEARANCE_PER_MIN, FFA_UPTAKE_SHARE, GLUCOSE_MG_PER_MMOL_GLYCEROL, GLUCOSE_MG_PER_MMOL_LACTATE,
+  KCAL_PER_MMOL_FFA, KCAL_PER_MMOL_KETONE, stores,
+} from './params';
 
 export type LiverReport = {
   /** glucose released to blood from the liver's own production, mg */
@@ -30,8 +33,12 @@ export type LiverReport = {
   fattyAcidsInMmol: number;
   /** ketones made from them, mmol */
   ketonesMadeMmol: number;
+  /** fatty acids burned completely for the liver's own energy, mmol */
+  fattyAcidsBurnedMmol: number;
   /** fatty acids packed into VLDL and sent back to fat tissue, mmol */
   fattyAcidsToFatMmol: number;
+  /** energy the liver got from fat: burning fatty acids, and the part of their energy freed in making ketones, kcal */
+  fatKcal: number;
 };
 
 /**
@@ -59,8 +66,13 @@ export type LiverReport = {
  * - once glycogen is full, extra glucose becomes fat (de novo lipogenesis). Acheson 1988:
  *   significant only after glycogen stores fill, then up to ~150 g fat/day on massive overfeeding.
  *
- * Fatty acids: a share of plasma fatty acids is taken up. In a fed state most are packed into
- * VLDL and returned to fat tissue; as the fast deepens, more become ketones.
+ * Energy: the liver uses ~21% of resting energy (Elia 1992). It burns the body's protein share
+ * (amino acids are broken down here) and covers the rest with fat.
+ *
+ * Fatty acids: a share of plasma fatty acids is taken up. As the fast deepens, more become
+ * ketones; making them frees about a third of their energy, which runs the liver, so ketone
+ * output is capped by the liver's energy need. Otherwise the liver burns what it needs and
+ * packs the rest into VLDL, which returns to fat tissue.
  */
 export class Liver {
   readonly #kg: number;
@@ -70,6 +82,9 @@ export class Liver {
   #insulinDelay1 = basal.Ib;
   #insulinDelay2 = basal.Ib;
   glycogenG: number = stores.liverGlycogenOvernightG;
+
+  /** glycogen room left, mg */
+  get roomMg() { return Math.max(0, stores.liverGlycogenMaxG - this.glycogenG) * 1000; }
   /**
    * 0 fed to 1 adapted to fasting. Builds over about a day (more gluconeogenic and ketogenic
    * enzymes, more glucagon) and fades within hours of eating.
@@ -86,12 +101,14 @@ export class Liver {
    * @param portalInsulinPmol insulin currently in the portal vein
    * @param glycerolMmol glycerol released by fat tissue this tick
    * @param tissueSurplusMg glucose other tissues took up beyond what the body could burn, to store
+   * @param fatDemandKcal energy the liver should cover from fat this tick (its share, less the protein it burns), kcal
    */
   process(
     portal: { glucoseMg: number; insulinPmol: number },
     portalInsulinPmol: number,
     glycerolMmol: number,
     tissueSurplusMg: number,
+    fatDemandKcal: number,
     blood: BloodReading,
     minutes: number,
   ): { toBlood: Exchange; report: LiverReport } {
@@ -152,13 +169,20 @@ export class Liver {
     this.glycogenG = Math.max(0, this.glycogenG + glycogenChangeG);
 
     // --- fatty acids to ketones ------------------------------------------------------------
-    const fattyAcidsInMmol = LIVER_FFA_SHARE * FFA_CLEARANCE_PER_MIN * blood.fattyAcidsMmol * minutes;
+    const fattyAcidsInMmol = FFA_UPTAKE_SHARE.liver * FFA_CLEARANCE_PER_MIN * blood.fattyAcidsMmol * minutes;
     const target = this.fastedSignal();
     this.fastAdaptation += (target - this.fastAdaptation) * minutes
       / (target > this.fastAdaptation ? ADAPT_UP_MIN : ADAPT_DOWN_MIN);
     const ketogenicShare = KETOGENIC_MIN + (KETOGENIC_MAX - KETOGENIC_MIN) * this.fastAdaptation;
-    const ketonesMadeMmol = fattyAcidsInMmol * ketogenicShare * KETONES_PER_FFA;
-    const fattyAcidsToFatMmol = fattyAcidsInMmol * (1 - ketogenicShare);
+    // making ketones frees part of the fatty acids' energy, and that is what runs the liver in a
+    // fast, so ketone output is limited by the liver's own energy need. The liver burns more
+    // fatty acids completely only for what ketone making does not cover.
+    const ketogenesisKcalPerMmol = KCAL_PER_MMOL_FFA - KETONES_PER_FFA * KCAL_PER_MMOL_KETONE;
+    const ketogenicMmol = Math.min(fattyAcidsInMmol * ketogenicShare, Math.max(0, fatDemandKcal) / ketogenesisKcalPerMmol);
+    const ketonesMadeMmol = ketogenicMmol * KETONES_PER_FFA;
+    const ketogenesisKcal = ketogenicMmol * ketogenesisKcalPerMmol;
+    const fattyAcidsBurnedMmol = Math.min(fattyAcidsInMmol - ketogenicMmol, Math.max(0, fatDemandKcal - ketogenesisKcal) / KCAL_PER_MMOL_FFA);
+    const fattyAcidsToFatMmol = fattyAcidsInMmol - ketogenicMmol - fattyAcidsBurnedMmol;
 
     return {
       toBlood: {
@@ -172,7 +196,8 @@ export class Liver {
         producedMg, gluconeogenesisMg, fromGlycogenMg, firstPassMg, tissueSurplusMg, directStoredMg, lactateInMmol,
         newGlucoseFromLactateMg, newGlucoseFromGlycerolMg, newGlucoseFromAminoAcidsMg, toFatMg,
         fatMadeG: (toFatMg / 1000) * FAT_G_PER_G_GLUCOSE, glycogenChangeG,
-        fattyAcidsInMmol, ketonesMadeMmol, fattyAcidsToFatMmol,
+        fattyAcidsInMmol, ketonesMadeMmol, fattyAcidsBurnedMmol, fattyAcidsToFatMmol,
+        fatKcal: ketogenesisKcal + fattyAcidsBurnedMmol * KCAL_PER_MMOL_FFA,
       },
     };
   }
@@ -232,10 +257,3 @@ const LIVER_LACTATE_CLEARANCE_L_PER_KG_MIN = 0.0032;
 /** Insulin action (above basal) that doubles liver lactate uptake, pmol/L. Estimate. */
 const LACTATE_INSULIN_HALF_PMOL_L = 150;
 
-/**
- * Share of plasma fatty acids cleared per minute (half-life ~2-4 min). Shared with muscle.
- * With Klein 1993's release rate it gives the overnight level of ~0.56 mmol/L.
- */
-export const FFA_CLEARANCE_PER_MIN = 0.26;
-/** Share of cleared fatty acids that the liver takes. Estimate. */
-export const LIVER_FFA_SHARE = 0.3;

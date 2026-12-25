@@ -2,6 +2,7 @@
  * Body flow diagram. Organs exchange with the blood (centre); only the portal vein
  * (gut → liver, pancreas → liver) bypasses it. Moving molecules show what flows:
  * hexagons = glucose, droplets = fat, diamonds = ketones, small dots = insulin.
+ * Urine leaves through the bottom of the kidneys.
  * Pure view: reads a Sim, never changes it.
  */
 import type { Flows, Sim } from '../sim/store';
@@ -47,6 +48,7 @@ const ROUTES: Route[] = [
   { id: 'fat', d: 'M150 236 Q110 280 82 324' },
   { id: 'other', d: 'M180 248 L180 324' },
   { id: 'kidney', d: 'M210 236 Q250 280 278 324' },
+  { id: 'urine', d: 'M298 380 L298 414' },
 ];
 
 interface Flow {
@@ -90,8 +92,12 @@ const FLOWS: Flow[] = [
   { route: 'fat', kind: 'fat', forward: false, lane: -3, rate: (f) => energy.fat(fatNet(f)) },
   { route: 'fat', kind: 'fat', forward: true, lane: -3, rate: (f) => energy.fat(-fatNet(f)) },
   { route: 'fat', kind: 'glucose', forward: true, lane: 5, rate: (f) => energy.glucose(f.bloodToFat) },
-  { route: 'other', kind: 'glucose', forward: true, lane: 0, rate: (f) => energy.glucose(f.bloodToOther) },
+  { route: 'other', kind: 'glucose', forward: true, lane: -5, rate: (f) => energy.glucose(f.bloodToOther) },
+  { route: 'other', kind: 'fat', forward: true, lane: 0, rate: (f) => energy.fat(f.fatToOther) },
+  { route: 'other', kind: 'ketone', forward: true, lane: 5, rate: (f) => energy.ketone(f.ketonesToOther) },
   { route: 'kidney', kind: 'glucose', forward: true, lane: 0, rate: (f) => energy.glucose(f.bloodToUrine) },
+  // urine leaves the body below the kidneys; glucose shows up there only above ~180 mg/dL
+  { route: 'urine', kind: 'glucose', forward: true, lane: 0, rate: (f) => energy.glucose(f.bloodToUrine) },
 ];
 
 interface Particle {
@@ -104,7 +110,7 @@ interface Particle {
 }
 
 export function mountDiagram(host: HTMLElement, sim: Sim) {
-  const svg = el('svg', { viewBox: '0 0 360 400', class: 'diagram', role: 'img', 'aria-label': 'How glucose, fat and ketones move between organs' });
+  const svg = el('svg', { viewBox: '0 0 360 420', class: 'diagram', role: 'img', 'aria-label': 'How glucose, fat and ketones move between organs' });
   svg.innerHTML = `
     <defs>
       <symbol id="mol-glucose" viewBox="-5 -5 10 10" overflow="visible">
@@ -258,7 +264,7 @@ export function mountDiagram(host: HTMLElement, sim: Sim) {
     values.get('fat')!.textContent = `${fatDelta >= 0 ? '+' : '-'}${Math.abs(fatDelta).toFixed(0)} g`;
     const ketoneShare = f.ketonesToBrain * 0.46 / Math.max(0.01, f.ketonesToBrain * 0.46 + f.bloodToBrain * 3.75);
     values.get('brain')!.textContent = ketoneShare > 0.03 ? `${Math.round(ketoneShare * 100)}% on ketones` : 'on glucose';
-    values.get('other')!.textContent = `${(f.bloodToOther * 60).toFixed(0)} g/h glucose`;
+    values.get('other')!.textContent = otherFuel(f);
     values.get('kidney')!.textContent = f.bloodToUrine > 0.003 ? 'losing glucose' : 'holding';
 
     const bg = s.glucoseMgPerDl;
@@ -287,6 +293,15 @@ export function mountDiagram(host: HTMLElement, sim: Sim) {
   }
 
   requestAnimationFrame(frame);
+}
+
+/** What the other organs mostly run on, by energy taken in. */
+function otherFuel(f: Flows): string {
+  const parts = { glucose: energy.glucose(f.bloodToOther), fat: energy.fat(f.fatToOther), ketones: energy.ketone(f.ketonesToOther) };
+  const all = parts.glucose + parts.fat + parts.ketones;
+  if (all <= 0) return '';
+  const [name, v] = Object.entries(parts).sort((a, b) => b[1] - a[1])[0];
+  return `${Math.round((100 * v) / all)}% ${name}`;
 }
 
 /** A copy of the path shifted sideways by `offset` px (sampled polyline). */

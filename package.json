@@ -1,19 +1,25 @@
 {
-  "name": "suger-sim-claude",
+  "name": "healthmod",
   "type": "module",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "bun@1.4.5",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
+    "dev": "bun --bun astro dev",
+    "build": "bun --bun astro build",
+    "preview": "bun --bun astro preview",
+    "check": "bun --bun astro check",
     "test": "bun test"
   },
   "dependencies": {
-    "astro": "^7.4.13"
+    "@astrojs/sitemap": "^3.7.7",
+    "astro": "^7.4.14",
+    "three": "^0.187.0"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "@types/three": "^0.187.0",
+    "typescript": "^6"
   }
 }

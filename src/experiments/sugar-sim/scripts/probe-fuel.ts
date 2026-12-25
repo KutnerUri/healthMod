@@ -1,4 +1,4 @@
-import { Body, type BodyDiff } from '../src/body/body';
+import { Body, type BodyDiff } from '../body/body';
 const total = (ds: BodyDiff[], f: (d: BodyDiff) => number) => ds.reduce((a, d) => a + f(d), 0);
 const b = new Body();
 for (const h of [12, 13, 18, 24, 36, 48, 60, 72]) {

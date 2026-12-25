@@ -1,12 +1,19 @@
 ---
-// GoatCounter analytics; off unless PUBLIC_GOATCOUNTER_CODE is set in .env / CI vars.
-const code = import.meta.env.PUBLIC_GOATCOUNTER_CODE;
+// GoatCounter: cookieless, no consent banner needed. Production builds only.
+import { GOATCOUNTER_CODE } from 'astro:env/server';
+
+const code = GOATCOUNTER_CODE?.trim();
+if (code && !/^[a-z0-9][a-z0-9-]*$/i.test(code)) {
+  throw new Error('GOATCOUNTER_CODE must be the GoatCounter site code, e.g. "kutnerism".');
+}
+const enabled = import.meta.env.PROD && code;
 ---
-{code && (
-  <script
-    is:inline
-    data-goatcounter={`https://${code}.goatcounter.com/count`}
-    async
-    src="//gc.zgo.at/count.js"
-  ></script>
+
+{enabled && (
+  <>
+    {/* Prefix paths with the hostname so one GoatCounter site can track every *.nefzen.dev domain.
+        Keeps settings the page made earlier, e.g. window.goatcounter = { no_onload: true } to skip counting. */}
+    <script is:inline>window.goatcounter = Object.assign(window.goatcounter || {}, { path: function (p) { return location.hostname + p; } });</script>
+    <script is:inline async data-goatcounter={`https://${code}.goatcounter.com/count`} src="https://gc.zgo.at/count.js"></script>
+  </>
 )}

@@ -1,4 +1,4 @@
-import { Body, type BodyDiff } from '../src/body/body';
+import { Body, type BodyDiff } from '../body/body';
 const total = (ds: BodyDiff[], f: (d: BodyDiff) => number) => ds.reduce((a, d) => a + f(d), 0);
 function run(label: string, doses: [number, number][], until: number) {
   const b = new Body(); const startFat = b.fat.storedG;

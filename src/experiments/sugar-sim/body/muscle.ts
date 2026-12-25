@@ -1,7 +1,6 @@
 import { FASTING_FFA_MMOL_PER_L, type BloodReading, type Exchange } from './blood';
-import { FFA_CLEARANCE_PER_MIN, LIVER_FFA_SHARE } from './liver';
 import {
-  dallaMan as dm, FFA_G_PER_MMOL, GLUCOSE_MG_PER_MMOL_LACTATE, KCAL_PER_G_FAT, KCAL_PER_G_GLUCOSE, KCAL_PER_MMOL_KETONE,
+  dallaMan as dm, FFA_CLEARANCE_PER_MIN, FFA_G_PER_MMOL, FFA_UPTAKE_SHARE, GLUCOSE_MG_PER_MMOL_LACTATE, KCAL_PER_G_FAT, KCAL_PER_G_GLUCOSE, KCAL_PER_MMOL_KETONE,
   KCAL_PER_MMOL_LACTATE, stores,
 } from './params';
 
@@ -27,16 +26,18 @@ export type MuscleReport = {
 };
 
 /**
- * Skeletal muscle, also covering the energy of every tissue not modelled separately.
+ * Skeletal muscle. Its energy is whatever the other organs leave of resting energy (~22-25%),
+ * so it also absorbs their shortfalls and keeps the energy books closed.
  *
  * Glucose uptake is Dalla Man's insulin-dependent utilization (Eqs. 14-18) from the tissue
  * fluid, times the muscle share. What happens to it follows Kelley 1988 (1 g/kg oral glucose):
  * of glucose taken up ~50% is burned, ~35% stored, ~15% released as lactate.
  * - Muscle burns only what it needs. Glucose beyond that is stored; once glycogen is nearly
- *   full, insulin-driven uptake falls (high glycogen restrains glycogen synthase and uptake,
- *   Jensen 2006), and whatever still cannot be stored leaves as lactate.
- * - Lactate and ketones in the blood are taken up by concentration and burned first; fat
- *   covers the rest of the energy demand.
+ *   full, insulin-driven uptake for storage falls (high glycogen restrains glycogen synthase,
+ *   Jensen 2006), but uptake for burning does not, and whatever still cannot be stored leaves
+ *   as lactate.
+ * - Fuel order: glucose taken up, lactate (by concentration), then ketones (by concentration,
+ *   but no more than still needed), then fat for the rest.
  */
 export class Muscle {
   readonly #kg: number;
@@ -50,12 +51,22 @@ export class Muscle {
   work(blood: BloodReading, demandKcalPerMin: number, minutes: number): { fromBlood: Exchange; report: MuscleReport } {
     const kg = this.#kg;
     const Gt = blood.tissueGlucoseMg / kg;
-    const roomShare = Math.max(0, 1 - this.glycogenG / stores.muscleGlycogenMaxG);
-    const glycogenBrake = Math.min(1, roomShare * 3); // full effect only in the last third
+    const demandKcal = Math.max(0, demandKcalPerMin) * minutes;
+    const lactateBurnedMmol = TISSUE_LACTATE_CLEARANCE_L_PER_KG_MIN * kg * blood.lactateMmolPerL * minutes;
+    const glucoseNeedKcal = Math.max(0, demandKcal - lactateBurnedMmol * KCAL_PER_MMOL_LACTATE);
+
     // with plenty of fatty acids, resting muscle prefers fat and takes less glucose (Randle)
     const basalUptakePerKg = (UPTAKE_SHARE.muscle * dm.Vm0 * Gt) / (dm.Km0 + Gt) / (1 + RANDLE * fattyAcidExcess(blood));
-    const stimulatedPerKg = (UPTAKE_SHARE.muscle * insulinDrivenVm(blood) * Gt) / (dm.Km0 + Gt)
-      * (insulinDrivenVm(blood) > 0 ? glycogenBrake : 1);
+    const vm = insulinDrivenVm(blood);
+    const stimulatedFullPerKg = (UPTAKE_SHARE.muscle * vm * Gt) / (dm.Km0 + Gt);
+    // nearly full glycogen brakes uptake for storage, not for burning: muscle still takes
+    // what it can burn, so with plenty of glucose it burns glucose instead of fat
+    const roomShare = Math.max(0, 1 - this.glycogenG / stores.muscleGlycogenMaxG);
+    const glycogenBrake = Math.min(1, roomShare * 3); // full effect only in the last third
+    const toBurnPerKg = Math.max(0, (glucoseNeedKcal / KCAL_PER_G_GLUCOSE) * 1000 / (1 - LACTATE_SHARE) / kg / minutes - basalUptakePerKg);
+    const stimulatedPerKg = vm > 0
+      ? Math.max(stimulatedFullPerKg * glycogenBrake, Math.min(stimulatedFullPerKg, toBurnPerKg))
+      : stimulatedFullPerKg;
     const glucoseInMg = (basalUptakePerKg + stimulatedPerKg) * kg * minutes;
 
     let roomMg = Math.max(0, stores.muscleGlycogenMaxG - this.glycogenG) * 1000;
@@ -65,11 +76,7 @@ export class Muscle {
     let glucoseBurnedMg = glucoseInMg - lactateMg - glycogenStoredMg;
     let returnedMg = 0;
 
-    const demandKcal = Math.max(0, demandKcalPerMin) * minutes;
-    const ketonesBurnedMmol = MUSCLE_KETONE_CLEARANCE * blood.ketonesMmolPerL * minutes;
-    const lactateBurnedMmol = TISSUE_LACTATE_CLEARANCE_L_PER_KG_MIN * kg * blood.lactateMmolPerL * minutes;
-    let needKcal = demandKcal - (glucoseBurnedMg / 1000) * KCAL_PER_G_GLUCOSE - ketonesBurnedMmol * KCAL_PER_MMOL_KETONE
-      - lactateBurnedMmol * KCAL_PER_MMOL_LACTATE;
+    let needKcal = demandKcal - (glucoseBurnedMg / 1000) * KCAL_PER_G_GLUCOSE - lactateBurnedMmol * KCAL_PER_MMOL_LACTATE;
     // more glucose than the demand: store the excess, and send back what does not fit
     if (needKcal < 0) {
       const excessMg = Math.min(glucoseBurnedMg, (-needKcal / KCAL_PER_G_GLUCOSE) * 1000);
@@ -79,7 +86,10 @@ export class Muscle {
       returnedMg = excessMg - storeMg;
       needKcal = 0;
     }
-    const ffaAvailableMmol = (1 - LIVER_FFA_SHARE) * FFA_CLEARANCE_PER_MIN * blood.fattyAcidsMmol * minutes;
+    // ketones are taken by concentration, but only as far as the remaining need goes
+    const ketonesBurnedMmol = Math.min(MUSCLE_KETONE_CLEARANCE * blood.ketonesMmolPerL * minutes, needKcal / KCAL_PER_MMOL_KETONE);
+    needKcal -= ketonesBurnedMmol * KCAL_PER_MMOL_KETONE;
+    const ffaAvailableMmol = FFA_UPTAKE_SHARE.muscle * FFA_CLEARANCE_PER_MIN * blood.fattyAcidsMmol * minutes;
     const ffaNeededMmol = needKcal / KCAL_PER_G_FAT / FFA_G_PER_MMOL;
     const fattyAcidsBurnedMmol = Math.min(ffaNeededMmol, ffaAvailableMmol);
     const shortfallKcal = (ffaNeededMmol - fattyAcidsBurnedMmol) * FFA_G_PER_MMOL * KCAL_PER_G_FAT;
@@ -99,6 +109,17 @@ export class Muscle {
         fattyAcidsToFatMmol: ffaAvailableMmol - fattyAcidsBurnedMmol, ketonesBurnedMmol, shortfallKcal,
       },
     };
+  }
+
+  /**
+   * Store glucose the liver has no room for, as far as glycogen room allows (with the same
+   * brake near full). Returns what was stored, mg.
+   */
+  storeOverflow(glucoseMg: number): number {
+    const roomShare = Math.max(0, 1 - this.glycogenG / stores.muscleGlycogenMaxG);
+    const storedMg = Math.min(Math.max(0, glucoseMg) * Math.min(1, roomShare * 3), roomShare * stores.muscleGlycogenMaxG * 1000);
+    this.glycogenG += storedMg / 1000;
+    return storedMg;
   }
 }
 
