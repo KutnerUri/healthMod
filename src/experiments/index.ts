@@ -4,15 +4,11 @@ export interface Experiment {
   title: string;
   description: string;
   emoji: string;
+  /** Shown with a "Work in progress" tag. */
+  isDraft?: boolean;
 }
 
 export const experiments: Experiment[] = [
-  {
-    slug: 'sugar-sim',
-    title: 'Sugar Sim',
-    description: 'Drink glucose, wait or fast, and watch blood sugar, insulin, glycogen and fat respond.',
-    emoji: '🥤',
-  },
   {
     slug: 'nose',
     title: 'Inside the Nose',
@@ -30,5 +26,12 @@ export const experiments: Experiment[] = [
     title: 'Your own GLP-1',
     description: 'Follow whole and milled chickpeas down the gut, and see how far they get and what GLP-1 does.',
     emoji: '🫘',
+  },
+  {
+    slug: 'sugar-sim',
+    title: 'Sugar Sim',
+    description: 'Drink glucose, wait or fast, and watch blood sugar, insulin, glycogen and fat respond.',
+    emoji: '🥤',
+    isDraft: true,
   },
 ];

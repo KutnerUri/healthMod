@@ -5,6 +5,7 @@ import Base from '../layouts/Base.astro';
 <Base title="Sugar Sim" description="Watch what your body does with sugar: eat, move, fast, and see blood sugar, insulin, glycogen and fat respond.">
   <main>
     <a class="home" href={import.meta.env.BASE_URL}>← All experiments</a>
+    <p class="draft">Work in progress: some numbers are still being tuned.</p>
     <header>
       <h1>Sugar Sim</h1>
       <div class="clock"><span id="clock"></span> · <span id="fasting"></span></div>
@@ -93,6 +94,7 @@ import Base from '../layouts/Base.astro';
   main { max-width: 460px; margin: 0 auto; padding: 14px 16px 40px; }
   .home { display: inline-block; margin-bottom: 8px; font-size: 12px; color: var(--muted); text-decoration: none; }
   .home:hover { color: var(--ink); }
+  .draft { margin: 0 0 8px; font-size: 12px; color: var(--warn); }
   header { display: flex; align-items: baseline; justify-content: space-between; }
   h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
   .clock { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; font-size: 13px; }
