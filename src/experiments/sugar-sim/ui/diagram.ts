@@ -259,9 +259,9 @@ export function mountDiagram(host: HTMLElement, sim: Sim) {
     values.get('muscle')!.textContent = `${Math.round(s.muscleGlycogenG)} g`;
     const inGut = s.gut.stomachG + s.gut.intestineG;
     values.get('gut')!.textContent = inGut > 0.5 ? `${Math.round(inGut)} g glucose` : 'empty';
-    values.get('pancreas')!.textContent = `insulin ${insulinUU.toFixed(0)} µU/mL`;
-    const fatDelta = s.fatG - stores.fatStartG;
-    values.get('fat')!.textContent = `${fatDelta >= 0 ? '+' : '-'}${Math.abs(fatDelta).toFixed(0)} g`;
+    values.get('pancreas')!.textContent = `insulin ${insulinUU.toFixed(0)}`;
+    const fatDelta = Math.round(s.fatG - stores.fatStartG);
+    values.get('fat')!.textContent = `${fatDelta > 0 ? '+' : ''}${fatDelta || 0} g`;
     const ketoneShare = f.ketonesToBrain * 0.46 / Math.max(0.01, f.ketonesToBrain * 0.46 + f.bloodToBrain * 3.75);
     values.get('brain')!.textContent = ketoneShare > 0.03 ? `${Math.round(ketoneShare * 100)}% on ketones` : 'on glucose';
     values.get('other')!.textContent = otherFuel(f);

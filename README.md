@@ -16,6 +16,11 @@ bun run build     # static build into dist/
 | Page | What it is |
 | --- | --- |
 | `/sugar-sim/` | [What the body does with glucose](src/experiments/sugar-sim/README.md) |
+| `/nose/` | A 3D nose and sinuses to turn and cut |
+| `/organs/` | A 3D torso that breathes and digests |
+| `/glp1/` | How far whole and milled food gets, and what GLP-1 does |
+
+`/glp1-reel/` is the film for a video. It exists only on the dev server.
 
 Ideas not built yet are in `ideas/`.
 
@@ -31,6 +36,7 @@ integration. Only `Base`, `src/styles/global.css` and analytics are shared.
 ## Deploy
 
 1. Edit `.env` (committed, public): `SITE_URL`, `SITE_NAME`, `GOATCOUNTER_CODE`. Local overrides go in `.env.local`.
-2. On GitHub: Settings → Pages → Source: GitHub Actions, then set the custom domain.
+2. On GitHub: Settings → Pages → Source: GitHub Actions, and set the custom domain if there is one.
 
-Pushing to `main` then publishes. Links assume the site is at the root of its domain.
+Pushing to `main` then publishes. `SITE_URL` includes the folder when there is one (`/healthMod/` on github.io), on the dev
+server too. Start links to other pages with `import.meta.env.BASE_URL`. `Base` asks search engines to stay away for now.

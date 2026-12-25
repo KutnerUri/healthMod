@@ -7,15 +7,16 @@ interface Props {
   /** Page title; the site name is used when omitted. */
   title?: string;
   description: string;
-  /** Path or URL of the social preview image, e.g. /og.png. */
+  /** File in public/, or URL, of the social preview image. */
   image?: string;
   themeColor?: string;
 }
 
-const { title, description, image, themeColor = '#fbf7f1' } = Astro.props;
+const { title, description, image = 'preview.jpg', themeColor = '#fbf7f1' } = Astro.props;
 const fullTitle = title ? `${title} · ${SITE_NAME}` : SITE_NAME;
 const canonical = new URL(Astro.url.pathname, Astro.site);
-const imageUrl = image && new URL(image, Astro.site);
+const base = import.meta.env.BASE_URL;
+const imageUrl = new URL(image, new URL(base, Astro.site));
 ---
 
 <!doctype html>
@@ -25,17 +26,19 @@ const imageUrl = image && new URL(image, Astro.site);
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    {/* For sharing with friends, not for search engines yet. Remove this line at the real launch. */}
+    <meta name="robots" content="noindex" />
     <link rel="canonical" href={canonical} />
     <meta name="theme-color" content={themeColor} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <link rel="sitemap" href={`${base}sitemap-index.xml`} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:url" content={canonical} />
     <meta property="og:title" content={title ?? SITE_NAME} />
     <meta property="og:description" content={description} />
-    {imageUrl && <meta property="og:image" content={imageUrl} />}
-    <meta name="twitter:card" content={imageUrl ? 'summary_large_image' : 'summary'} />
+    <meta property="og:image" content={imageUrl} />
+    <meta name="twitter:card" content="summary_large_image" />
     <slot name="head" />
   </head>
   <body>

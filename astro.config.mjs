@@ -9,10 +9,25 @@ import { loadEnv } from 'vite';
 const { SITE_URL: site } = loadEnv(process.env.NODE_ENV ?? 'production', process.cwd(), '');
 if (!site) throw new Error('SITE_URL is not set. Put it in .env, e.g. SITE_URL=https://example.nefzen.dev');
 
+/** The film for the GLP-1 video is a tool for recording, so only the dev server has it. */
+const reelFilm = {
+  name: 'reel-film',
+  hooks: {
+    /** @param {{ command: string, injectRoute: (route: { pattern: string, entrypoint: string }) => void }} options */
+    'astro:config:setup': ({ command, injectRoute }) => {
+      if (command === 'dev') injectRoute({ pattern: '/glp1-reel', entrypoint: './src/experiments/glp1/reel/reel.astro' });
+    },
+  },
+};
+
+const { origin, pathname } = new URL(site);
+
 export default defineConfig({
-  site,
+  site: origin,
+  // A site in a folder, like https://name.github.io/project/, has that folder in front of every address.
+  base: pathname.replace(/\/?$/, '/'),
   // Writes sitemap-index.xml (and sitemap-0.xml) from every page at build time, using `site`.
-  integrations: [sitemap()],
+  integrations: [sitemap(), reelFilm],
   env: {
     schema: {
       SITE_NAME: envField.string({ context: 'server', access: 'public' }),

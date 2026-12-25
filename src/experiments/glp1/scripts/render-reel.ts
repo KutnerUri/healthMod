@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 const SCENES = ['ozempic', 'lcells', 'digestion', 'bread'];
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const SITE = process.env.SITE ?? 'http://localhost:4329';
+const SITE = process.env.SITE ?? `http://localhost:4329${new URL(process.env.SITE_URL ?? 'http://localhost').pathname.replace(/\/$/, '')}`;
 const FPS = 30;
 const OUT = 'reel-clips';
 

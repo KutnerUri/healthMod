@@ -1,5 +1,5 @@
 ---
-// The GLP-1 reel's film. Not linked from anywhere. `?scene=lcells` starts there, `?lcells=38` sets a length.
+// The GLP-1 reel's film, at /glp1-reel/ on the dev server only (see astro.config.mjs). `?scene=lcells` starts there, `?lcells=38` sets a length.
 ---
 <!doctype html>
 <html lang="en">
@@ -16,7 +16,7 @@
       <canvas id="top" width="1080" height="1920"></canvas>
     </div>
     <script>
-      import { start } from '../experiments/glp1/reel/reel';
+      import { start } from './reel';
       start();
     </script>
   </body>

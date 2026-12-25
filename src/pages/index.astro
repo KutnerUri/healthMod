@@ -11,7 +11,7 @@ import Base from '../layouts/Base.astro';
     <ul>
       {experiments.map((e) => (
         <li>
-          <a href={`/${e.slug}/`}>
+          <a href={`${import.meta.env.BASE_URL}${e.slug}/`}>
             <span class="emoji" aria-hidden="true">{e.emoji}</span>
             <span>
               <strong>{e.title}</strong>
